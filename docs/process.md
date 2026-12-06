@@ -33,9 +33,7 @@ parsing, no globbing, no quoting rules.
 | `working-directory` | Where the process starts |
 | `stdio` | `captured`, `inherited`, or a handle for each of the three streams |
 
-**The environment is complete, not a delta.** A caller that supplied additions would inherit
-whatever the harness happened to have, which makes a process's behaviour depend on how the
-harness was launched. A component that wants to pass something through names it.
+**The environment is complete, not a delta.** A caller names every variable the process sees.
 
 **Arguments are already split.** A caller that has a line of text and wants a shell runs a
 shell — `(program "sh") (arguments ("-c" the-line))` — and that decision is visible at the
@@ -53,14 +51,11 @@ call site rather than inside this component.
 | Deciding a terminal is ready | The caller, which knows what it is waiting for |
 | Presenting output | The interface |
 
-**There is no timeout argument, and that is deliberate.** A deadline is a policy about how
-long an operation may take; a component that owned one would need a default, and the default
-would be wrong for every caller that meant something else. The caller holds the handle; it
-can stop the process.
+**There is no timeout argument.** A deadline is the caller's policy; the caller holds the
+handle and can stop the process.
 
-**There is no shell-string entry point.** A shell string would put quoting rules inside this
-component, and quoting rules are where command injection lives. A caller with a string runs
-a shell explicitly.
+**There is no shell-string entry point.** A caller with a string runs a shell explicitly:
+`(program "sh") (arguments ("-c" the-line))`.
 
 ## Resolution
 
@@ -74,9 +69,8 @@ a shell explicitly.
 | Not found | An error naming the searched path, before any process exists |
 | Found but not executable | An error distinguishing this from not found |
 
-**Distinguishing "not found" from "not executable" matters more than it looks.** The first is
-usually a missing dependency; the second is usually a packaging mistake. A caller that got
-one message for both would guess wrong.
+**"Not found" and "not executable" are separate errors.** The first is usually a missing
+dependency; the second a packaging mistake.
 
 ## The handle
 
