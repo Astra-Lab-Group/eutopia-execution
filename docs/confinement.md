@@ -72,6 +72,33 @@ the tool's identity.
 gone, the session is unknown — the answer is an error, not the default. A default reached by
 accident is a boundary nobody chose.
 
+## Membership, and how "inside" is measured
+
+**A policy resolves a root; what counts as inside it is decided here, once, for every
+enforcer.**
+
+| Situation | Inside the root? |
+|:--|:--|
+| `<root>/src/main.scm` | Yes |
+| `<root>` itself | Yes |
+| `<root>-old/file` | **No** — a sibling whose name shares a prefix |
+| `<root>/../secrets` | **No** — its canonical form is outside |
+| A symlink beneath the root pointing outside | **No** — the target's canonical form decides |
+
+**Prefix matching on a string is not the test.** `<root>-old` starts with `<root>` and is a
+different directory. The test is whether the canonical form of the path is beneath the
+canonical form of the root, which is why the workspace component resolves its root at
+registration rather than leaving each comparison to recompute it.
+
+**The symlink case is the one that gets forgotten.** A check performed on a path as written
+follows no link; the operation the path names follows one. The boundary is measured on what the
+operation will reach.
+
+**This component is where that rule lives, and it is the only place it lives.** A second
+component deciding membership would agree with this one until one of them learned something the
+other did not, and the disagreement would surface as a file written where the sandbox said it
+could not be.
+
 ## Enforcement
 
 **`eutopia-sandbox` takes a resolved policy and a start request, and produces a process that
