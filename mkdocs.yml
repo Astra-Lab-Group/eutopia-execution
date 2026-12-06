@@ -1,0 +1,56 @@
+site_name: eutopia-execution
+site_description: Starting a program, confining it, deciding whether it may run, and resolving the credential it needs.
+site_url: https://astra-lab-group.github.io/eutopia-execution/
+repo_url: https://github.com/Astra-Lab-Group/eutopia-execution
+repo_name: Astra-Lab-Group/eutopia-execution
+edit_uri: edit/master/docs/
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+
+nav:
+  - Home: index.md
+  - 首页: index.zh.md
+  - Process: process.md
+  - 进程: process.zh.md
+  - Confinement: confinement.md
+  - 约束: confinement.zh.md
+  - Permission: permission.md
+  - 权限: permission.zh.md
+  - Credentials: credentials.md
+  - 凭证: credentials.zh.md
+  - Approval: approval.md
+  - 审批: approval.zh.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.highlight
+  - tables
+  - toc:
+      permalink: true
+
+exclude_docs: |
+  *.i18n.yaml
+
+strict: true

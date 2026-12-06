@@ -1,0 +1,32 @@
+# Bilingual-pair consistency record for process.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # Process
+  en: 49f25e711aa4471e
+  zh: d49f01e2b22c81f7
+/2/2:  # Process › Scope
+  en: 01fa26eaa814bfbb
+  zh: 87fa39a1ba1795d3
+/3/3:  # Process › A program and its arguments
+  en: 1ca4cde768549210
+  zh: efacec18fca0a5a5
+/4/4:  # Process › What this component does not do
+  en: 5c8fd657015c2cb4
+  zh: 88455be643f7c471
+/5/5:  # Process › Resolution
+  en: febddaf94968f1ac
+  zh: 5e4cb57101eeeece
+/6/6:  # Process › The handle
+  en: fd4974c37b444438
+  zh: efc6c47d03c05b2a
+/7/7:  # Process › Output
+  en: c5c3bea3e3e156ca
+  zh: 7cee31566fe8b3b6
+/8/8:  # Process › Exit
+  en: b689b3adbc1a4e76
+  zh: aec1c7949be045dc
+/9/9:  # Process › What this component guarantees
+  en: 63110a22e0077c0d
+  zh: d442a1eedd92eaaf

@@ -1,0 +1,141 @@
+# Confinement
+
+English | [中文](confinement.zh.md)
+
+The constraints a process runs under, and the one place their combination is resolved.
+
+## Scope
+
+This document fixes `eutopia-sandbox` and `eutopia-sandbox-policy`: the classes of
+constraint, what a policy resolution produces, and which component enforces which part. It
+does not define the byte format of a policy file — that is the instance document — and it
+does not state what an agent may do, which is in [Permission](permission.md).
+
+## Two components, one answer
+
+| Component | Owns | Does not own |
+|:--|:--|:--|
+| `eutopia-sandbox-policy` | Resolving what applies to one session in one workspace | Installing a constraint |
+| `eutopia-sandbox` | Establishing constraints on a process that is about to start | Deciding what the constraints should be |
+
+**The split exists because several enforcers read one answer.** A file tool writing a path, a
+terminal running a command, and a program-to-tool executor all need to know what "outside the
+workspace" means, and they must not each derive it. They read the same resolved policy and
+enforce it in their own dialect.
+
+**A policy is not a constant.** The same tool receives a different answer in a development
+instance and a production one, and a session may widen it for the duration of one task. All
+of that is resolution, and resolution is one component.
+
+## Four classes
+
+The classes are independent: one tool needs only the first, another needs all four.
+
+| Class | Constrains | Established with |
+|:--|:--|:--|
+| Filesystem | Which paths may be read and written | A mount namespace |
+| Network | Whether a connection may be made, and to where | A network namespace |
+| Process | Which other processes are visible; whether children may be created | A PID namespace |
+| Resources | CPU time, memory, process count | A cgroup |
+
+**A constraint is established before the program's first instruction runs.** A namespace
+entered afterwards constrains nothing that already happened, and a process that opened a file
+before its confinement began still holds the descriptor.
+
+## What a resolution contains
+
+```scheme
+(sandbox-policy-resolve
+  (session session-id)
+  (workspace "/workspace/project"))
+;; =>
+(filesystem (root "/workspace/project")
+            (read-only '("/usr" "/gnu/store"))
+            (writable '("/workspace/project" "/tmp/build")))
+(network none)
+(process isolated)
+(resources ((memory . "2GiB") (cpu-seconds . 600) (processes . 256)))
+```
+
+| Field | Values |
+|:--|:--|
+| `filesystem` | A root, the paths readable beneath it, the paths writable |
+| `network` | `none`, `loopback`, `unrestricted` |
+| `process` | `isolated`, `shared` |
+| `resources` | A limit set, or `unbounded` |
+
+**The default is `workspace-write`, `none`, `isolated`.** A tool that needs the network
+declares it, and the declaration is visible in the instance document rather than implied by
+the tool's identity.
+
+**Unresolved is not a fallback.** If a session's policy cannot be resolved — the workspace is
+gone, the session is unknown — the answer is an error, not the default. A default reached by
+accident is a boundary nobody chose.
+
+## Enforcement
+
+**`eutopia-sandbox` takes a resolved policy and a start request, and produces a process that
+is constrained.** It does not parse a policy document and it does not consult a session; by
+the time it runs, the answer exists.
+
+```mermaid
+sequenceDiagram
+    participant T as Tool
+    participant P as sandbox-policy
+    participant S as sandbox
+    participant K as Host kernel
+
+    T->>P: what applies to this session here
+    P-->>T: a resolved policy
+    T->>S: start this program under it
+    S->>K: namespaces, cgroup
+    K-->>S: a constrained process
+    S-->>T: a handle
+```
+
+**An error establishing a constraint prevents the start.** A process that could not enter the
+namespace it was promised never runs, rather than running unconstrained. This is the one
+place where "failed to be confined" and "not confined" must not be the same outcome.
+
+**The mechanism is the host's.** Linux uses namespaces, cgroups and system calls it already
+has. A host whose mechanism is not settled provides no confinement guarantee, and the harness
+says so rather than substituting a predicate: the component reports that it cannot establish
+the constraint.
+
+## When a constraint is violated
+
+| Situation | Result |
+|:--|:--|
+| A tool asks for a path the policy does not cover | Refused before any process exists |
+| A running process crosses the boundary | The host refuses the operation; the process sees an error |
+| A process exceeds a resource limit | The host terminates it; the caller receives the status |
+
+**The third is the policy working.** A process killed for exceeding its memory limit is not a
+harness failure; it is the constraint doing what it was asked. The caller sees a failed tool
+call, indistinguishable from a program that failed on its own.
+
+## Widening
+
+**A policy may be widened for one operation, and widening is an act with a record.**
+
+| Step | What happens |
+|:--|:--|
+| A tool needs what the policy denies | It reports the specific denial, not a general failure |
+| The instance permits widening | A new resolution is produced for this operation |
+| The instance requires a human | `eutopia-approval` is consulted first |
+
+**A widening applies to one operation.** It does not change the session's resolution, so the
+next call faces the original policy. A widened policy that persisted would be a policy change
+made without saying so.
+
+**The record names what was widened.** A log line saying "sandbox overridden" tells a reader
+nothing; one naming the path and the reason tells them what to review.
+
+## What these components guarantee
+
+| Guarantee | Consequence |
+|:--|:--|
+| One resolution serves every enforcer | A file tool, a terminal and a PTC executor cannot disagree about the workspace |
+| A constraint is established before the first instruction | Nothing runs unconfined and then becomes confined |
+| A failure to confine prevents the start | "Could not confine" is never reported as "ran anyway" |
+| Widening is per-operation and recorded | A temporary exception does not become the standing policy |
