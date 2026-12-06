@@ -1,0 +1,45 @@
+name: verify
+
+# Two platforms run this file, and they take different routes into the same environment:
+#
+#   GitHub  — ubuntu-latest starts the executor image; the job runs inside it.
+#   Forgejo — the runner already runs the executor image, and `runs-on` selects its label.
+#
+# Nothing here installs a tool. A missing tool is added to `guix.scm`, which is the same file
+# a contributor uses, and everything runs through `make`.
+#
+# This repository has no GitHub remote yet: the public mirror arrives with the project, and
+# this workflow is ready for it rather than added later.
+
+on:
+  pull_request:
+  push:
+    branches: [master, development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            container: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:latest
+          - runner: reproducible-guixsd
+            container: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pairing and contracts
+        run: guix shell -D -f guix.scm -- make check
