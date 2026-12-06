@@ -10,19 +10,19 @@
   en: c8d492305b7789ab
   zh: 62dd8f4f27f5493a
 /3/3:  # Permission › A decision is about one operation
-  en: f22345a28a4ae74e
+  en: 9cfc01a06727d5da
   zh: 60de698fe2748a2c
 /4/4:  # Permission › What it does not do
-  en: 8c7419a391292cf8
-  zh: e32e5fdb921310d8
+  en: bb88b6caf7c65c1a
+  zh: fefd6d9eee6c7344
 /5/5:  # Permission › The policy it reads
-  en: 7e9863419a7c01bc
+  en: 449f47a97fcbaeee
   zh: e0d0b80cbb6b4647
 /6/6:  # Permission › Where a decision is asked
   en: d59a51ead8405a15
   zh: 1dcb272fc66e39d5
 /7/7:  # Permission › Defaults
-  en: e99fc6f55ecd0076
+  en: 39be3fe8cad8fe85
   zh: ef44b611918cb11e
 /8/8:  # Permission › What this component guarantees
   en: abb6e4ddf758694d

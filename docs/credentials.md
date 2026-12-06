@@ -47,13 +47,11 @@ sequenceDiagram
     R-->>C: value, plus a revision
 ```
 
-**Resolution happens per operation, not per start.** A component that cached a value at load
-time would keep using a rotated credential until it restarted; a component that resolves each
-time picks up the new value on the next call.
+**Resolution happens per operation, not per start.** A rotated credential takes effect on the
+next call.
 
 **Resolution may fail, and failure is an error.** A missing credential is reported as missing,
-naming the reference, before the operation it was for begins. A component that proceeded with
-an empty value would produce a provider error that reads like a wrong key.
+naming the reference, before the operation it was for begins.
 
 **A resolved value is not logged, not recorded, and not returned in an error.** A message that
 echoes the value it failed to use turns every log into a secret store.
