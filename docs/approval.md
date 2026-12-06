@@ -44,8 +44,7 @@ two produces a component that cannot refuse.
 | `refuse` | The operation does not proceed |
 
 **A grant applies to the operation class, never to everything.** `allow-always` for
-`run-command` does not allow writing a file. A grant that widened itself would be a policy
-change made by a button.
+`run-command` does not allow writing a file.
 
 **A grant is scoped to the session unless the deployment says otherwise.** A deployment-wide
 grant is a policy decision, and a decision made by pressing a button in one session is not
@@ -66,13 +65,11 @@ client, a timeout — the operation is refused.
 | The surface is disconnected mid-request | Refused |
 | The operation is cancelled while waiting | Refused |
 
-**Fail-closed is the only defensible default.** An approval component that proceeded by
-default when nobody was listening would be a component that could be disabled by not
-answering — and unattended operation is exactly when the consequential operations happen.
+**A missing answer is a refusal.** Unattended operation is when the consequential operations
+happen.
 
 **A refusal due to a missing answerer is distinguishable from a human's refusal.** The first
-is an operational fact (nobody was there); the second is a decision. A caller that treated
-them alike would retry the first and argue with the second.
+is an operational fact; the second is a decision.
 
 ## What an approval is not
 
@@ -92,9 +89,7 @@ teaches them that the prompt is noise.
 **A cancelled operation cancels its approval.** The surface is told, so it can stop rendering
 a request nobody is waiting for.
 
-**An answer that arrives after cancellation is discarded, and the surface is told.** Applying
-it would grant permission for an operation that no longer exists; ignoring it silently would
-leave a human believing they approved something.
+**An answer that arrives after cancellation is discarded, and the surface is told.**
 
 ## What this component guarantees
 
