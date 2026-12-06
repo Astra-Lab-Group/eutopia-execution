@@ -18,15 +18,18 @@
 /5/5:  # Confinement › What a resolution contains
   en: 40d38df71a6dd0b0
   zh: eba9e8f33f15a18f
-/6/6:  # Confinement › Enforcement
+/6/6:  # Confinement › Membership, and how "inside" is measured
+  en: 1eca4ddbdf40777b
+  zh: 370cf734a17cb882
+/7/7:  # Confinement › Enforcement
   en: 1efcf2b2bc69e86a
   zh: 909f2f8861b2fdbd
-/7/7:  # Confinement › When a constraint is violated
+/8/8:  # Confinement › When a constraint is violated
   en: 278e3062c2cb2ac8
   zh: ca680e1d600aeca2
-/8/8:  # Confinement › Widening
+/9/9:  # Confinement › Widening
   en: efa24533fb6f155d
   zh: 7271d9b3aee8c5bd
-/9/9:  # Confinement › What these components guarantee
+/10/10:  # Confinement › What these components guarantee
   en: a0dd3704ea903ecd
   zh: 2181984fffb63178
