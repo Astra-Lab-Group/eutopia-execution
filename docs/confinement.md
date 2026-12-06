@@ -94,10 +94,7 @@ registration rather than leaving each comparison to recompute it.
 follows no link; the operation the path names follows one. The boundary is measured on what the
 operation will reach.
 
-**This component is where that rule lives, and it is the only place it lives.** A second
-component deciding membership would agree with this one until one of them learned something the
-other did not, and the disagreement would surface as a file written where the sandbox said it
-could not be.
+**This component is where that rule lives, and it is the only place it lives.**
 
 ## Enforcement
 
@@ -151,9 +148,7 @@ call, indistinguishable from a program that failed on its own.
 | The instance permits widening | A new resolution is produced for this operation |
 | The instance requires a human | `eutopia-approval` is consulted first |
 
-**A widening applies to one operation.** It does not change the session's resolution, so the
-next call faces the original policy. A widened policy that persisted would be a policy change
-made without saying so.
+**A widening applies to one operation.** It does not change the session's resolution.
 
 **The record names what was widened.** A log line saying "sandbox overridden" tells a reader
 nothing; one naming the path and the reason tells them what to review.

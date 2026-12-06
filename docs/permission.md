@@ -24,9 +24,7 @@ refused.**
 ;; => (allowed) | (refused reason)
 ```
 
-**The answer is a value, not an exception.** A caller asks a question and receives an answer;
-a refused operation is a normal outcome, and a caller that had to catch an error would treat
-a policy decision as a fault.
+**The answer is a value, not an exception.** A refused operation is a normal outcome.
 
 **A refusal carries a reason that names the rule.** `(refused (rule workspace-write) (subject
 "/etc/passwd"))` lets a caller explain itself to a model and to a human. `(refused)` alone
@@ -42,13 +40,10 @@ produces the message "operation not permitted", which tells nobody anything.
 | Asking a human | `eutopia-approval` |
 | Obtaining a credential | `eutopia-credentials` |
 
-**A decision creates no process and opens no file.** It is a question about a proposal. A
-component that also performed the operation would be unable to answer about an operation it
-had already begun.
+**A decision creates no process and opens no file.** It is a question about a proposal.
 
 **A decision is not a constraint.** Permission says no before the start; confinement makes a
-later attempt fail. A tool that respected only the first would be unconfined the moment it
-was written incorrectly, which is why the second exists and is not optional.
+later attempt fail. Both are required.
 
 ## The policy it reads
 
@@ -56,9 +51,7 @@ was written incorrectly, which is why the second exists and is not optional.
 session may reach is decided once, by `eutopia-sandbox-policy`, and both the decision and the
 enforcement read that answer.
 
-**Two policies would be two boundaries**, and they would disagree exactly when it mattered: a
-permission check that allowed a path the sandbox refused produces a tool call that fails for
-a reason nobody predicted.
+**One policy is read by both the decision and the enforcement.**
 
 ## Where a decision is asked
 
@@ -77,8 +70,7 @@ is about who is asking.
 **No policy means no permission.** A component whose configuration names no policy refuses
 every operation it is asked about, rather than allowing what it does not understand.
 
-**A policy names what is allowed, not what is denied.** A deny-list would allow everything
-not yet thought of, and the things not yet thought of are the ones that matter.
+**A policy names what is allowed, not what is denied.**
 
 ## What this component guarantees
 
