@@ -5,21 +5,34 @@
 
 SHELL := /bin/bash
 
-.PHONY: check pairing contracts site clean
+.PHONY: check docs contract pairing contracts invariants site clean
 
-# Everything a change must satisfy before it can land.
-check: pairing contracts
+# Everything a change must satisfy before it can land. `contract` runs the assertions
+# written from the contracts, which fail while a component is unimplemented: that is the
+# suite doing its job, not a broken build.
+check: docs contract
 
-# Every bilingual pair was edited together.
+# The documents and their pairing. Green whenever the documents are consistent, which is
+# independent of whether any component is implemented.
+docs: pairing contracts
+
+# The contracts, as executable assertions. Every assertion names the document clause it
+# came from, so a failure points at a disagreement rather than at a test.
+contract: invariants
+
 pairing:
 	python3 scripts/verify-pairing.py
 
-# Every component the architecture names for this repository has a contract document.
-#
-# The list is read from the documents rather than restated here: a component without a
-# section is a component without a contract, and that is what this target reports.
 contracts:
 	python3 scripts/verify-contracts.py
+
+invariants:
+	@if [ ! -d src/eutopia ]; then \
+	  echo "no implementation at src/eutopia"; \
+	  echo "the contract suite cannot run"; \
+	  exit 1; \
+	fi
+	guile -L src test/invariants.scm
 
 # The site builds in strict mode, so a link that resolves nowhere fails here.
 site:
