@@ -63,12 +63,16 @@
 (define-syntax policy
   (syntax-rules () ((_ value) (list 'policy value))))
 
+;; jobs.md: "The work learns it was cancelled through the handle it was given, and stops
+;; when it reaches a point where stopping is safe." The test's work cooperates, because a
+;; job whose work ignores the request is a different assertion (it keeps running).
 (define (spinner)
-  "Work that does not finish on its own, for the cancellation assertions."
+  "Work that runs until its handle reports a cancellation request."
   (lambda (report)
     (let loop ((i 0))
-      (report i)
-      (loop (+ i 1)))))
+      (if (report 'cancelled?)
+          i
+          (begin (report i) (loop (+ i 1)))))))
 
 (define subprocess (resolve-module '(eutopia subprocess) #:ensure #f))
 (define confinement (resolve-module '(eutopia confinement) #:ensure #f))
