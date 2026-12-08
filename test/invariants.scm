@@ -185,21 +185,28 @@
   (need "confinement" confinement
         '(sandbox-policy-resolve sandbox-start sandbox-capabilities sandbox-path-inside?)))
 
-;; contract §Membership: the five rows of the table.
+;; contract §Membership: the five rows of the table. The root is a real directory, because
+;; the test is about canonical forms and a path that does not exist has none.
+(define workspace-root
+  (let ((d (string-append (or (getenv "TMPDIR") "/tmp") "/eutopia-invariants-ws")))
+    (system* "mkdir" "-p" (string-append d "/src"))
+    (call-with-output-file (string-append d "/src/main.scm") (lambda (p) (display "" p)))
+    d))
+
 (check-that "membership is decided on the canonical form: a sibling sharing a prefix is outside"
   (if (confinement-ready?)
       (let ((inside? (module-ref confinement 'sandbox-path-inside?)))
-        (and (inside? "/workspace/project/src/main.scm" "/workspace/project")
-             (inside? "/workspace/project" "/workspace/project")
-             (not (inside? "/workspace/project-old/file" "/workspace/project"))
-             (not (inside? "/workspace/project/../secrets" "/workspace/project"))))
+        (and (inside? (string-append workspace-root "/src/main.scm") workspace-root)
+             (inside? workspace-root workspace-root)
+             (not (inside? (string-append workspace-root "-old/file") workspace-root))
+             (not (inside? (string-append workspace-root "/../secrets") workspace-root))))
       #f))
 
 ;; contract §What a resolution contains: "The default is workspace-write, none, isolated."
 (check-that "a resolution with no override is workspace-write, no network, isolated processes"
   (if (confinement-ready?)
       (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
-             (p (resolve (session 'test-session) (workspace "/workspace/project"))))
+             (p (resolve (session 'test-session) (workspace workspace-root))))
         (and (eq? (ref p 'network) 'none)
              (eq? (ref p 'process) 'isolated)))
       #f))
@@ -222,20 +229,25 @@
   (if (confinement-ready?)
       (let* ((caps (module-ref confinement 'sandbox-capabilities))
              (start (module-ref confinement 'sandbox-start))
-             (capabilities (caps))
-             (policy `((network . none) (process . isolated)
-                       (filesystem (root . "/tmp") (read-only ,(list "/usr")) (writable ,(list "/tmp")))))
+             (offered (caps))
+             ;; `resources` is the class this backend does not claim; a policy asking for it
+             ;; must be refused rather than started without it.
+             (policy-value `((filesystem (root . ,workspace-root)
+                                         (read-only ("/usr")) (writable (,workspace-root)))
+                             (network . none)
+                             (process . isolated)
+                             (resources ((memory . "2GiB")))))
              (outcome (catch #t
                         (lambda ()
                           (start (program "/usr/bin/true")
                                  (arguments '())
                                  (environment '(("PATH" . "/usr/bin:/bin")))
-                                 (working-directory "/tmp")
-                                 (policy policy)))
+                                 (working-directory workspace-root)
+                                 (policy policy-value)))
                         (lambda (key . args) (cons key args)))))
-        ;; Either the backend declares what the policy asks for and the start proceeds
-        ;; from a handle, or it refuses. A process that ran unconfined is the failure.
-        (or (pair? (car outcome)) (and (not (pair? outcome)) (memq 'network capabilities))))
+        ;; Refused, because this backend does not claim `resources`.
+        (and (not (memq 'resources offered))
+             (pair? outcome)))
       #f))
 
 ;;; ===========================================================================
