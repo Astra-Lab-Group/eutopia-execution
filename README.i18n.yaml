@@ -4,14 +4,14 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # eutopia-execution
-  en: bcd17269cf4bd7cf
-  zh: ab152e4c88611e55
+  en: 0c62d5df9eb92f26
+  zh: de89050394f44474
 /2/2:  # eutopia-execution › What this repository is
-  en: 2d81a9e267133569
-  zh: d92091384552a70d
+  en: 1b0c5f172410f5e5
+  zh: bcef3202cc5bb98b
 /3/3:  # eutopia-execution › Read in this order
-  en: 2cf25767c82a1bca
-  zh: b037360764be27bb
+  en: 7f99b954f2d81a1c
+  zh: 03718e474aa612d7
 /4/4:  # eutopia-execution › Ground
   en: 22470972df0aeea3
   zh: 65d55518d04e1bd8

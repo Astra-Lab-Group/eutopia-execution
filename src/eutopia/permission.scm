@@ -1,0 +1,81 @@
+;;; eutopia-permission — the decision that precedes a start, and the policy it reads.
+;;;
+;;; Written from docs/permission.md. A decision names an operation, a subject and a workspace,
+;;; and answers allowed or refused with a rule. It creates no process and opens no file.
+
+(define-module (eutopia permission)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-9)
+  #:use-module (ice-9 format)
+  #:export (permission-decide
+            allowed? refused?
+            refusal-rule
+            make-policy
+            policy?
+            ;; The keyword forms the contract is written in.
+            operation subject session))
+
+(define-syntax operation
+  (syntax-rules () ((_ value) (list 'operation value))))
+(define-syntax subject
+  (syntax-rules () ((_ value) (list 'subject value))))
+(define-syntax session
+  (syntax-rules () ((_ value) (list 'session value))))
+
+(define (field fields key)
+  (let ((p (assq key fields)))
+    (and p (cadr p))))
+
+;; ---------------------------------------------------------------------------
+;; A decision is a value
+;; ---------------------------------------------------------------------------
+
+(define-record-type <decision>
+  (make-decision allowed? rule)
+  decision?
+  (allowed? decision-allowed)
+  (rule     decision-rule))
+
+(define (allowed? d) (and (decision? d) (decision-allowed d)))
+(define (refused? d) (and (decision? d) (not (decision-allowed d))))
+
+(define (refusal-rule d)
+  "The rule a refusal names. permission.md: `(refused)` alone tells nobody anything."
+  (and (decision? d) (decision-rule d)))
+
+;; ---------------------------------------------------------------------------
+;; The policy
+;; ---------------------------------------------------------------------------
+
+;; permission.md §The policy it reads: "Permission reads the resolved policy; it does not hold
+;; a second copy of it." The policy here is the resolved one, handed in by the caller — this
+;; component never resolves it, and never consults a session directly.
+(define-record-type <policy>
+  (make-policy rules)
+  policy?
+  (rules policy-rules))
+
+;; A rule is (operation predicate rule-name). The predicate is given the subject and answers
+;; whether the rule covers it.
+(define (rule-matches? rule operation-name subject-value)
+  (and (eq? (first rule) operation-name)
+       ((second rule) subject-value)))
+
+;; ---------------------------------------------------------------------------
+;; The decision
+;; ---------------------------------------------------------------------------
+
+(define (permission-decide . fields)
+  "Decide whether one operation is permitted.
+   permission.md §Defaults: a component whose configuration names no policy refuses every
+   operation, rather than allowing what it does not understand."
+  (let* ((op (field fields 'operation))
+         (subj (field fields 'subject))
+         (pol (field fields 'policy)))
+    (if (not (policy? pol))
+        (make-decision #f 'no-policy)
+        (let ((matching (find (lambda (rule) (rule-matches? rule op subj))
+                              (policy-rules pol))))
+          (if matching
+              (make-decision #t (third matching))
+              (make-decision #f 'not-covered))))))
