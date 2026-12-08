@@ -5,7 +5,7 @@
 
 SHELL := /bin/bash
 
-.PHONY: check docs contract pairing contracts invariants site clean
+.PHONY: check docs contract pairing contracts invariants integration site clean
 
 # Everything a change must satisfy before it can land. `contract` runs the assertions
 # written from the contracts, which fail while a component is unimplemented: that is the
@@ -18,7 +18,7 @@ docs: pairing contracts
 
 # The contracts, as executable assertions. Every assertion names the document clause it
 # came from, so a failure points at a disagreement rather than at a test.
-contract: invariants
+contract: invariants integration
 
 pairing:
 	python3 scripts/verify-pairing.py
@@ -33,6 +33,11 @@ invariants:
 	  exit 1; \
 	fi
 	guile -L src test/invariants.scm
+
+# The components acting together: a decision that prevents a start, a constraint that reaches
+# the process, and nothing left running.
+integration:
+	guile -L src test/integration.scm
 
 # The site builds in strict mode, so a link that resolves nowhere fails here.
 site:

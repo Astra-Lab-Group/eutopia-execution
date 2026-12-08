@@ -23,6 +23,7 @@
             sandbox-start
             sandbox-capabilities
             sandbox-path-inside?
+            sandbox-wait
             ;; The keyword forms the contract is written in.
             session workspace program arguments environment working-directory policy))
 
@@ -128,6 +129,15 @@
 ;; Resolution
 ;; ---------------------------------------------------------------------------
 
+(define (existing-paths paths)
+  "The paths that exist and are not symlinks. A path that is a symlink to a directory is
+   reachable through its target, which is already bound; binding the link itself is what
+   bwrap refuses."
+  (filter (lambda (p)
+            (and (file-exists? p)
+                 (not (eq? 'symlink (stat:type (lstat p))))))
+          paths))
+
 (define (sandbox-policy-resolve . fields)
   "Resolve what this session, in this workspace, may reach.
    confinement.md: the default is workspace-write, none, isolated; an unresolvable session is
@@ -141,7 +151,7 @@
              (format #f "the workspace ~a does not exist" ws)))
     (list (cons 'filesystem
                 (list (cons 'root (canonical ws))
-                      (cons 'read-only '("/usr" "/gnu/store" "/bin" "/etc"))
+                      (cons 'read-only (existing-paths '("/usr" "/gnu/store" "/etc")))
                       (cons 'writable (list (canonical ws) "/tmp"))))
           (cons 'network 'none)
           (cons 'process 'isolated))))
@@ -214,7 +224,8 @@
             (make-confined port 'running #f "")))
         (lambda () (chdir previous))))))
 
-(define (confined-wait h)
+(define (sandbox-wait h)
+  "Block until the confined process exits; return how it ended."
   (if (eq? (confined-state h) 'running)
       (let loop ((chunks '()))
         (let ((chunk (get-bytevector-some (confined-port h))))
