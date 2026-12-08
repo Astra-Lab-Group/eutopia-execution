@@ -8,8 +8,8 @@ The decision that precedes a start, and the policy it reads.
 
 This document fixes `eutopia-permission`: what a decision is asked, what it answers, and what
 it never does. It does not state how a process is confined, which is in
-[Confinement](confinement.md), and it does not state how a credential is obtained, which is
-in [Credentials](credentials.md).
+[Confinement](confinement.md), and it does not state what a credential is, which is
+`eutopia-keyring` in the security repository.
 
 ## A decision is about one operation
 
@@ -38,7 +38,7 @@ produces the message "operation not permitted", which tells nobody anything.
 | Deciding what a session's policy is | `eutopia-sandbox-policy` |
 | Starting a process | `eutopia-subprocess` |
 | Asking a human | `eutopia-approval` |
-| Obtaining a credential | `eutopia-credentials` |
+| Resolving or obtaining a credential | `eutopia-keyring` |
 
 **A decision creates no process and opens no file.** It is a question about a proposal.
 

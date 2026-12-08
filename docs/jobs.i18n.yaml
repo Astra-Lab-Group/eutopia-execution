@@ -1,0 +1,29 @@
+# Bilingual-pair consistency record for jobs.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # Jobs
+  en: 815d2b3e5234a19f
+  zh: 91e08c0c3e884a77
+/2/2:  # Jobs › Scope
+  en: 26c6f955c9821724
+  zh: 94757ef7b32357b7
+/3/3:  # Jobs › A job is a handle to work that has not finished
+  en: 146f9f3008e45118
+  zh: df843aec091c5e81
+/4/4:  # Jobs › The four operations
+  en: 8b68a365b307bdeb
+  zh: 4390c5779cf346e6
+/5/5:  # Jobs › What a finished job reports
+  en: 20d0b36a56549b08
+  zh: 0c6b1c9b37f196e1
+/6/6:  # Jobs › The result is held until it is collected
+  en: e8cd4507ab93b5bd
+  zh: f49ee30233c5b41c
+/7/7:  # Jobs › What this component does not do
+  en: aadbcb078e35753b
+  zh: ce510b86381d81c3
+/8/8:  # Jobs › What this component guarantees
+  en: 25a62d2cd51927fe
+  zh: 42f20bea170bdaba

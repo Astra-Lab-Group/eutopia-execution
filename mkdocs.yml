@@ -1,5 +1,5 @@
 site_name: eutopia-execution
-site_description: Starting a program, confining it, deciding whether it may run, and resolving the credential it needs.
+site_description: Starting a program, confining it, deciding whether it may run, asking a human, and owning work that outlives one call.
 site_url: https://astra-lab-group.github.io/eutopia-execution/
 repo_url: https://github.com/Astra-Lab-Group/eutopia-execution
 repo_name: Astra-Lab-Group/eutopia-execution
@@ -26,16 +26,23 @@ theme:
 nav:
   - Home: index.md
   - 首页: index.zh.md
-  - Process: process.md
-  - 进程: process.zh.md
-  - Confinement: confinement.md
-  - 约束: confinement.zh.md
-  - Permission: permission.md
-  - 权限: permission.zh.md
-  - Credentials: credentials.md
-  - 凭证: credentials.zh.md
-  - Approval: approval.md
-  - 审批: approval.zh.md
+  - Reference:
+    - Process: process.md
+    - 进程: process.zh.md
+    - Confinement: confinement.md
+    - 约束: confinement.zh.md
+    - Permission: permission.md
+    - 权限: permission.zh.md
+    - Approval: approval.md
+    - 审批: approval.zh.md
+    - Jobs: jobs.md
+    - 后台工作: jobs.zh.md
+  - Explanation:
+    - Why three decisions: explanation/why-three-decisions.md
+    - 为什么是三个决定: explanation/why-three-decisions.zh.md
+  - How-to:
+    - Writing a backend: howto/writing-a-backend.md
+    - 编写后端: howto/writing-a-backend.zh.md
 
 markdown_extensions:
   - admonition
