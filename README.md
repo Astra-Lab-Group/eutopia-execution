@@ -2,8 +2,8 @@
 
 English | [中文](README.zh.md)
 
-Starting a program, confining it, deciding whether it may run at all, and resolving the
-credential it needs.
+Starting a program, confining it, deciding whether it may run at all, asking a human when
+the consequence warrants it, and owning the lifetime of work that outlives one call.
 
 ## What this repository is
 
@@ -16,8 +16,8 @@ doing it:
 | `eutopia-sandbox` | Establishes the constraints a process runs under |
 | `eutopia-sandbox-policy` | Resolves what this session, in this workspace, may reach |
 | `eutopia-permission` | Decides whether one operation is permitted, before it starts |
-| `eutopia-credentials` | Resolves a credential reference to a value |
 | `eutopia-approval` | Asks a human before an operation with consequences |
+| `eutopia-jobs` | Background work: submit, query, cancel, collect |
 
 **A component is a Guix package; a repository is where the source lives.** This repository
 exports six packages that are installed, versioned and replaced independently.
@@ -29,7 +29,6 @@ exports six packages that are installed, versioned and replaced independently.
 | [Process](docs/process.md) | What starting a program means, and what the component refuses to interpret |
 | [Confinement](docs/confinement.md) | The four classes of constraint, and why one answer serves several enforcers |
 | [Permission](docs/permission.md) | The decision that precedes the start |
-| [Credentials](docs/credentials.md) | References, resolution, and rotation |
 | [Approval](docs/approval.md) | Asking a human, and failing closed |
 
 ## Ground

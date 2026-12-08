@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-启动一个程序、约束它、判定它是否被允许运行，以及解析它所需的凭证。
+启动一个程序、约束它、判定它是否被允许运行、在有后果时询问人，以及拥有一件事活过一次调用之后的寿命。
 
 ## 这个仓库是什么
 
@@ -14,8 +14,8 @@
 | `eutopia-sandbox` | 建立一个进程运行于其下的约束 |
 | `eutopia-sandbox-policy` | 解析这个会话、在这个工作区里被允许触达什么 |
 | `eutopia-permission` | 在一个操作开始之前判定它是否被允许 |
-| `eutopia-credentials` | 把一个凭证引用解析成一个值 |
 | `eutopia-approval` | 在有后果的操作之前询问人 |
+| `eutopia-jobs` | 后台工作：提交、查询、取消、收集 |
 
 **组件是一个 Guix 包；仓库是源码所在。** 本仓库导出六个独立安装、独立版本、独立替换的包。
 
@@ -26,7 +26,6 @@
 | [进程](docs/process.zh.md) | 启动一个程序意味着什么，以及这个组件拒绝解释什么 |
 | [约束](docs/confinement.zh.md) | 四类约束，以及为什么一个答案服务于多个执行者 |
 | [权限](docs/permission.zh.md) | 先于启动的那次判定 |
-| [凭证](docs/credentials.zh.md) | 引用、解析与轮换 |
 | [审批](docs/approval.zh.md) | 询问人，以及失败时关闭 |
 
 ## 依据

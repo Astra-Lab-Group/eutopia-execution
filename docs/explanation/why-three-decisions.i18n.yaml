@@ -1,0 +1,20 @@
+# Bilingual-pair consistency record for why-three-decisions.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # Why a start is three decisions
+  en: bdc844fb1e1fd7bd
+  zh: 2d2e677535ff4078
+/2/2:  # Why a start is three decisions › They are asked at different times, and answer different questions
+  en: 4380490a92df7ff3
+  zh: 92def4ca056f1255
+/3/3:  # Why a start is three decisions › One answer, read twice
+  en: bc0ceddbf5f2e8ba
+  zh: 7caab67e473cfa7f
+/4/4:  # Why a start is three decisions › Credentials are not here
+  en: 55372e35ea9d1de7
+  zh: 275e3d2d528209f3
+/5/5:  # Why a start is three decisions › A job is not a process
+  en: 41f4f914268b4a9f
+  zh: 48ba5bce86c504ae

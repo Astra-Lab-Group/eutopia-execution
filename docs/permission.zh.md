@@ -7,8 +7,8 @@
 ## 范围
 
 本文固定 `eutopia-permission`：一次判定被问到什么、回答什么、以及它从不做什么。它不陈述
-一个进程如何被约束，那在[约束](confinement.zh.md)中；它也不陈述一个凭证如何被取得，那在
-[凭证](credentials.zh.md)中。
+一个进程如何被约束，那在[约束](confinement.zh.md)中；它也不陈述一个凭证是什么，那是安全
+仓库里的 `eutopia-keyring`。
 
 ## 一次判定关乎一次操作
 
@@ -37,7 +37,7 @@
 | 决定一个会话的策略是什么 | `eutopia-sandbox-policy` |
 | 启动一个进程 | `eutopia-subprocess` |
 | 询问一个人 | `eutopia-approval` |
-| 取得一个凭证 | `eutopia-credentials` |
+| 解析或获取一个凭证 | `eutopia-keyring` |
 
 **一次判定不创建进程、不打开文件。** 它是关于一个提议的问题。一个同时执行了操作的组件，
 将无法对一件已经开始的事作出判定。

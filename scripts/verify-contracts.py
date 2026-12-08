@@ -26,8 +26,8 @@ COMPONENTS = {
     "eutopia-sandbox": "confinement",
     "eutopia-sandbox-policy": "confinement",
     "eutopia-permission": "permission",
-    "eutopia-credentials": "credentials",
     "eutopia-approval": "approval",
+    "eutopia-jobs": "jobs",
 }
 
 DOCUMENTS = sorted(COMPONENTS.values())

@@ -12,8 +12,8 @@ Six components between a tool asking for something and the operating system doin
 | `eutopia-sandbox` | [Confinement](confinement.md) |
 | `eutopia-sandbox-policy` | [Confinement](confinement.md) |
 | `eutopia-permission` | [Permission](permission.md) |
-| `eutopia-credentials` | [Credentials](credentials.md) |
 | `eutopia-approval` | [Approval](approval.md) |
+| `eutopia-jobs` | [Jobs](jobs.md) |
 
 **Isolation lives in the operating system.** Nothing here takes a security boundary into the
 language, and a failure to confine is never reported as having run anyway.
