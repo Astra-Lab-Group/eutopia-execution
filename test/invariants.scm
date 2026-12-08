@@ -1,0 +1,381 @@
+;;; The execution layer's contracts, as assertions.
+;;;
+;;; Every assertion below is written from a clause of one of the documents in docs/:
+;;; process.md, confinement.md, permission.md, approval.md, jobs.md. Where an assertion
+;;; and a document disagree, the document is right and the assertion is the bug.
+;;;
+;;; The suite is written before the implementation exists, which is the point: it states
+;;; what a passing implementation must do, so "no implementation yet" is a visible failure
+;;; rather than a silently skipped test.
+
+(use-modules (srfi srfi-1)
+             (ice-9 format)
+             (ice-9 receive))
+
+(define passed 0)
+(define failed 0)
+
+(define (ref alist key)
+  (let ((p (assq key alist)))
+    (and p (cdr p))))
+
+(define-syntax check-that
+  (syntax-rules ()
+    ((_ description expr)
+     (let ((result (catch #t
+                     (lambda () expr)
+                     (lambda (key . args) (cons 'raised (cons key args))))))
+       (if (eq? result #t)
+           (begin (format #t "ok   ~a~%" description) (set! passed (+ passed 1)))
+           (begin (format #t "FAIL ~a~%     got: ~s~%" description result)
+                  (set! failed (+ failed 1))))))))
+
+;;; The keyword forms the contracts are written in. They are syntax, not functions: a
+;;; contract's example is a form a reader can copy, and the assertion below copies it
+;;; literally. Each expands to a keyword-value pair so a component can read the fields it
+;;; was given by name rather than by position.
+(define-syntax program
+  (syntax-rules () ((_ value) (list 'program value))))
+(define-syntax arguments
+  (syntax-rules () ((_ value) (list 'arguments value))))
+(define-syntax environment
+  (syntax-rules () ((_ value) (list 'environment value))))
+(define-syntax working-directory
+  (syntax-rules () ((_ value) (list 'working-directory value))))
+(define-syntax stdio
+  (syntax-rules () ((_ value) (list 'stdio value))))
+(define-syntax capture-limit
+  (syntax-rules () ((_ value) (list 'capture-limit value))))
+(define-syntax operation
+  (syntax-rules () ((_ value) (list 'operation value))))
+(define-syntax subject
+  (syntax-rules () ((_ value) (list 'subject value))))
+(define-syntax session
+  (syntax-rules () ((_ value) (list 'session value))))
+(define-syntax workspace
+  (syntax-rules () ((_ value) (list 'workspace value))))
+(define-syntax consequence
+  (syntax-rules () ((_ value) (list 'consequence value))))
+(define-syntax options
+  (syntax-rules () ((_ value) (list 'options value))))
+(define-syntax answerer
+  (syntax-rules () ((_ value) (list 'answerer value))))
+(define-syntax policy
+  (syntax-rules () ((_ value) (list 'policy value))))
+
+;; jobs.md: "The work learns it was cancelled through the handle it was given, and stops
+;; when it reaches a point where stopping is safe." The test's work cooperates, because a
+;; job whose work ignores the request is a different assertion (it keeps running).
+(define (spinner)
+  "Work that runs until its handle reports a cancellation request."
+  (lambda (report)
+    (let loop ((i 0))
+      (if (report 'cancelled?)
+          i
+          (begin (report i) (loop (+ i 1)))))))
+
+(define subprocess (resolve-module '(eutopia subprocess) #:ensure #f))
+(define confinement (resolve-module '(eutopia confinement) #:ensure #f))
+(define permission (resolve-module '(eutopia permission) #:ensure #f))
+(define approval (resolve-module '(eutopia approval) #:ensure #f))
+(define jobs (resolve-module '(eutopia jobs) #:ensure #f))
+
+(define (have? mod name)
+  (and mod (module-variable mod name) #t))
+
+(define reported '())
+
+(define (need component module names)
+  "Fail once per component, naming every export it is missing."
+  (let ((missing (filter (lambda (n) (not (have? module n))) names)))
+    (if (null? missing)
+        #t
+        (begin
+          (unless (memq component reported)
+            (set! reported (cons component reported))
+            (format #t "FAIL ~a is missing ~a~%" component
+                    (string-join (map symbol->string missing) ", "))
+            (set! failed (+ failed 1)))
+          #f))))
+
+(define (absent component module names)
+  "True when MODULE provides none of NAMES; used by the assertions about what a component
+   must not export, which must not be reported as a missing component."
+  (and module (every (lambda (n) (not (have? module n))) names)))
+
+;;; ===========================================================================
+;;; process.md — starting a program
+;;; ===========================================================================
+
+(define (process-ready?)
+  (need "eutopia-subprocess" subprocess
+        '(subprocess-start subprocess-wait subprocess-stop subprocess-exited? subprocess-status)))
+
+;; contract: "A start is a program, an argument vector, and an environment. No shell, no
+;; string parsing, no globbing, no quoting rules." and "There is no shell-string entry point."
+(check-that "a start names a program and an argument vector, and there is no shell-string entry point"
+  (if (process-ready?)
+      (and (not (have? subprocess 'run-command))
+           (not (have? subprocess 'run-shell))
+           (not (have? subprocess 'start-string)))
+      #f))
+
+;; contract §The handle: "Waiting is idempotent. A second wait on an exited process returns
+;; the same status rather than an error."
+(check-that "waiting twice returns the same status rather than an error"
+  (if (process-ready?)
+      (let* ((start (module-ref subprocess 'subprocess-start))
+             (wait  (module-ref subprocess 'subprocess-wait))
+             (h (start (program "/usr/bin/true")
+                       (arguments '())
+                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (working-directory "/tmp")
+                       (stdio 'captured))))
+        (let ((first (wait h)))
+          (equal? first (wait h))))
+      #f))
+
+;; contract §Exit: "A non-zero exit is not an error of this component. It is a result."
+(check-that "a non-zero exit is a result carrying the program's status, not an exception"
+  (if (process-ready?)
+      (let* ((start (module-ref subprocess 'subprocess-start))
+             (wait  (module-ref subprocess 'subprocess-wait))
+             (h (start (program "/usr/bin/false")
+                       (arguments '())
+                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (working-directory "/tmp")
+                       (stdio 'captured))))
+        (eqv? (ref (wait h) 'code) 1))
+      #f))
+
+;; contract §Resolution: "Not found and not executable are separate errors."
+(check-that "a program that does not exist fails before any process exists, naming the search path"
+  (if (process-ready?)
+      (let* ((start (module-ref subprocess 'subprocess-start))
+             (outcome (catch #t
+                        (lambda ()
+                          (start (program "this-program-does-not-exist-eutopia")
+                                 (arguments '())
+                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (working-directory "/tmp")
+                                 (stdio 'captured)))
+                        (lambda (key . args) (cons key args)))))
+        (pair? outcome))
+      #f))
+
+;; contract §Output: "Capture is bounded ... reaching it truncates the capture while the
+;; process keeps running" and "Truncation is reported."
+(check-that "output beyond the captured bound is truncated, and the truncation is reported"
+  (if (process-ready?)
+      (let* ((start (module-ref subprocess 'subprocess-start))
+             (wait  (module-ref subprocess 'subprocess-wait))
+             (h (start (program "/usr/bin/sh")
+                       (arguments '("-c" "i=0; while [ $i -lt 6000 ]; do echo eutopia; i=$((i+1)); done"))
+                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (working-directory "/tmp")
+                       (stdio 'captured)
+                       (capture-limit 4096)))
+             (r (wait h)))
+        (and (eqv? (ref r 'code) 0)
+             (eq? (ref r 'truncated?) #t)
+             (<= (string-length (ref r 'output)) 4096)))
+      #f))
+
+;;; ===========================================================================
+;;; confinement.md — the constraints a process runs under
+;;; ===========================================================================
+
+(define (confinement-ready?)
+  (need "confinement" confinement
+        '(sandbox-policy-resolve sandbox-start sandbox-capabilities sandbox-path-inside?)))
+
+;; contract §Membership: the five rows of the table. The root is a real directory, because
+;; the test is about canonical forms and a path that does not exist has none.
+(define workspace-root
+  (let ((d (string-append (or (getenv "TMPDIR") "/tmp") "/eutopia-invariants-ws")))
+    (system* "mkdir" "-p" (string-append d "/src"))
+    (call-with-output-file (string-append d "/src/main.scm") (lambda (p) (display "" p)))
+    d))
+
+(check-that "membership is decided on the canonical form: a sibling sharing a prefix is outside"
+  (if (confinement-ready?)
+      (let ((inside? (module-ref confinement 'sandbox-path-inside?)))
+        (and (inside? (string-append workspace-root "/src/main.scm") workspace-root)
+             (inside? workspace-root workspace-root)
+             (not (inside? (string-append workspace-root "-old/file") workspace-root))
+             (not (inside? (string-append workspace-root "/../secrets") workspace-root))))
+      #f))
+
+;; contract §What a resolution contains: "The default is workspace-write, none, isolated."
+(check-that "a resolution with no override is workspace-write, no network, isolated processes"
+  (if (confinement-ready?)
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
+             (p (resolve (session 'test-session) (workspace workspace-root))))
+        (and (eq? (ref p 'network) 'none)
+             (eq? (ref p 'process) 'isolated)))
+      #f))
+
+;; contract §What a resolution contains: "Unresolved is not a fallback ... the answer is an
+;; error, not the default."
+(check-that "a policy that cannot be resolved is an error, not the default"
+  (if (confinement-ready?)
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
+             (outcome (catch #t
+                        (lambda () (resolve (session 'no-such-session) (workspace "/nope")))
+                        (lambda (key . args) (cons key args)))))
+        (pair? outcome))
+      #f))
+
+;; contract §Enforcement: "An error establishing a constraint prevents the start ... This is
+;; the one place where 'failed to be confined' and 'not confined' must not be the same
+;; outcome."
+(check-that "a constraint the backend cannot establish prevents the start rather than running unconfined"
+  (if (confinement-ready?)
+      (let* ((caps (module-ref confinement 'sandbox-capabilities))
+             (start (module-ref confinement 'sandbox-start))
+             (offered (caps))
+             ;; `resources` is the class this backend does not claim; a policy asking for it
+             ;; must be refused rather than started without it.
+             (policy-value `((filesystem (root . ,workspace-root)
+                                         (read-only ("/usr")) (writable (,workspace-root)))
+                             (network . none)
+                             (process . isolated)
+                             (resources ((memory . "2GiB")))))
+             (outcome (catch #t
+                        (lambda ()
+                          (start (program "/usr/bin/true")
+                                 (arguments '())
+                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (working-directory workspace-root)
+                                 (policy policy-value)))
+                        (lambda (key . args) (cons key args)))))
+        ;; Refused, because this backend does not claim `resources`.
+        (and (not (memq 'resources offered))
+             (pair? outcome)))
+      #f))
+
+;;; ===========================================================================
+;;; permission.md — the decision before the start
+;;; ===========================================================================
+
+(define (permission-ready?)
+  (need "eutopia-permission" permission
+        '(permission-decide allowed? refused? refusal-rule)))
+
+;; contract: "The answer is a value, not an exception."
+(check-that "a refusal is a returned value, not a raised exception"
+  (if (permission-ready?)
+      (let ((decide (module-ref permission 'permission-decide)))
+        (catch #t
+          (lambda ()
+            (let ((d (decide (operation 'write-file)
+                             (subject "/etc/passwd")
+                             (session 'test-session))))
+              (not (eq? d #f))))
+          (lambda (key . args) #f)))
+      #f))
+
+;; contract: "A refusal carries a reason that names the rule."
+(check-that "a refusal names the rule it broke"
+  (if (permission-ready?)
+      (let* ((decide (module-ref permission 'permission-decide))
+             (refused? (module-ref permission 'refused?))
+             (rule (module-ref permission 'refusal-rule))
+             (d (decide (operation 'write-file)
+                        (subject "/etc/passwd")
+                        (session 'test-session))))
+        (and (refused? d) (symbol? (rule d))))
+      #f))
+
+;; contract §Defaults: "No policy means no permission. A component whose configuration names
+;; no policy refuses every operation it is asked about."
+(check-that "a component with no policy refuses every operation it is asked about"
+  (if (permission-ready?)
+      (let* ((decide (module-ref permission 'permission-decide))
+             (refused? (module-ref permission 'refused?)))
+        (and (refused? (decide (operation 'write-file) (subject "/tmp/x") (session 'no-policy)))
+             (refused? (decide (operation 'run-command) (subject "/usr/bin/true") (session 'no-policy)))))
+      #f))
+
+;;; ===========================================================================
+;;; approval.md — asking a human
+;;; ===========================================================================
+
+(define (approval-ready?)
+  (need "eutopia-approval" approval
+        '(approval-request approval-await allow-once? allow-always? refused?)))
+
+;; contract §An approval is a request: "names the operation, what it will do, and what the
+;; answer allows."
+(check-that "a request carries the operation, its consequence and the answers available"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (r (request (operation 'run-command)
+                         (consequence "Delete 412 files")
+                         (options '(allow-once allow-always refuse)))))
+        (and (eq? (ref r 'operation) 'run-command)
+             (string? (ref r 'consequence))
+             (equal? (ref r 'options) '(allow-once allow-always refuse))))
+      #f))
+
+;; contract §When nobody answers: "If no surface is attached — a headless run, a disconnected
+;; client, a timeout — the operation is refused."
+(check-that "no answerer means refusal, distinguishable from a human's refusal"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (await (module-ref approval 'approval-await))
+             (refused? (module-ref approval 'refused?))
+             (missing? (module-ref approval 'refused-for-absence?))
+             (r (request (operation 'run-command)
+                         (consequence "Delete 412 files")
+                         (options '(allow-once allow-always refuse))))
+             (answer (await r (answerer #f))))
+        (and (refused? answer) (missing? answer)))
+      #f))
+
+;;; ===========================================================================
+;;; jobs.md — work that outlives one call
+;;; ===========================================================================
+
+(define (jobs-ready?)
+  (need "eutopia-jobs" jobs '(jobs-submit jobs-query jobs-cancel jobs-collect)))
+
+;; contract: "Querying is not waiting. jobs-query answers with the state as it stands now."
+(check-that "querying a running job returns its state without blocking"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (query  (module-ref jobs 'jobs-query))
+             (cancel (module-ref jobs 'jobs-cancel))
+             (id (submit (spinner) "spin")))
+        (let ((state (query id)))
+          (cancel id)
+          (and state (not (eq? state 'finished)))))
+      #f))
+
+;; contract §What a finished job reports: "A cancelled job is not a failed job."
+(check-that "a cancelled job reports cancelled, which is distinguishable from failed"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (cancel (module-ref jobs 'jobs-cancel))
+             (collect (module-ref jobs 'jobs-collect))
+             (cancelled? (module-ref jobs 'job-cancelled?))
+             (failed? (module-ref jobs 'job-failed?))
+             (id (submit (spinner) "forever")))
+        (cancel id)
+        (let ((result (collect id)))
+          (and (cancelled? result) (not (failed? result)))))
+      #f))
+
+;; contract: "Collecting a finished job is idempotent."
+(check-that "collecting twice returns the same result rather than an error"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (collect (module-ref jobs 'jobs-collect))
+             (id (submit (lambda (report) 42) "quick")))
+        (equal? (collect id) (collect id)))
+      #f))
+
+;;; ===========================================================================
+
+(format #t "~%passed: ~a  failed: ~a~%" passed failed)
+(exit (if (zero? failed) 0 1))

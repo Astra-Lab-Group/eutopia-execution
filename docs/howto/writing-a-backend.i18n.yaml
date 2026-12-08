@@ -1,0 +1,23 @@
+# Bilingual-pair consistency record for writing-a-backend.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # Writing an execution backend for a new host
+  en: 6075e067f4e25f26
+  zh: 013ac61f8be0a017
+/2/2:  # Writing an execution backend for a new host › What the host must provide
+  en: a6abf67573a57371
+  zh: 2b1552e77f12b376
+/3/3:  # Writing an execution backend for a new host › What a backend declares
+  en: e3b52ab7adb0eda4
+  zh: 8da1261d290dd212
+/4/4:  # Writing an execution backend for a new host › What to do when a constraint cannot be established
+  en: dc524fe27697822f
+  zh: 11efe3e695064a11
+/5/5:  # Writing an execution backend for a new host › Checking a backend
+  en: 3229c43a94f05120
+  zh: 82445d1d9c7575da
+/6/6:  # Writing an execution backend for a new host › Guix
+  en: 034349ed990cf0a6
+  zh: 3f3690d63bdfb5a1

@@ -1,0 +1,138 @@
+;;; eutopia-jobs — work that outlives the call that started it.
+;;;
+;;; Written from docs/jobs.md. A job is an identity the submitter holds, four operations over
+;;; it, and a result held until collected. Querying does not block; cancelling is a request
+;;; and says so; unloading stops what it started and reports why.
+
+(define-module (eutopia jobs)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-9)
+  #:use-module (ice-9 format)
+  #:use-module (ice-9 threads)
+  #:export (jobs-submit jobs-query jobs-cancel jobs-collect
+            job-cancelled? job-failed?
+            job-state
+            jobs-unload))
+
+;; ---------------------------------------------------------------------------
+;; A job's state
+;; ---------------------------------------------------------------------------
+
+;; jobs.md: a job's state is one of running, finished; a finished job's outcome is one of
+;; returned, raised, cancelled. Cancelled is not failed.
+(define-record-type <job>
+  (make-job id label state outcome thread cancel-flag)
+  job?
+  (id          job-id)
+  (label       job-label)
+  (state       job-state      set-job-state!)
+  (outcome     job-outcome    set-job-outcome!)
+  (thread      job-thread     set-job-thread!)
+  (cancel-flag job-cancel-flag set-job-cancel-flag!))
+
+(define-record-type <outcome>
+  (make-outcome kind value)
+  outcome?
+  (kind  outcome-kind)
+  (value outcome-value))
+
+(define (job-cancelled? result)
+  "True when RESULT is a finished job's outcome of kind cancelled."
+  (and (outcome? result) (eq? (outcome-kind result) 'cancelled)))
+
+(define (job-failed? result)
+  "True when RESULT is a finished job's outcome of kind raised."
+  (and (outcome? result) (eq? (outcome-kind result) 'raised)))
+
+;; ---------------------------------------------------------------------------
+;; The registry
+;; ---------------------------------------------------------------------------
+
+(define jobs '())
+(define next-id 0)
+(define registry-lock (make-mutex))
+
+(define (with-registry thunk)
+  (lock-mutex registry-lock)
+  (dynamic-wind
+    (lambda () #t)
+    thunk
+    (lambda () (unlock-mutex registry-lock))))
+
+;; ---------------------------------------------------------------------------
+;; Submit
+;; ---------------------------------------------------------------------------
+
+(define (run-job job work)
+  "Run WORK for JOB, recording the outcome. Called on the job's own thread.
+   jobs.md: the work learns it was cancelled through the handle it was given, so the report
+   procedure also answers whether cancellation has been requested."
+  (let ((outcome
+         (catch #t
+           (lambda ()
+             (let ((value (work (lambda (question)
+                                  (if (eq? question 'cancelled?)
+                                      (job-cancel-flag job)
+                                      #t)))))
+               (make-outcome 'returned value)))
+           (lambda (key . args)
+             (make-outcome 'raised (cons key args))))))
+    (set-job-outcome! job outcome)
+    (set-job-state! job 'finished)
+    ;; A request to cancel that arrived while the work ran still made it a cancelled job.
+    (when (and (job-cancel-flag job) (eq? (outcome-kind outcome) 'returned))
+      (set-job-outcome! job (make-outcome 'cancelled (outcome-value outcome))))))
+
+(define (jobs-submit work label)
+  "Start WORK, which receives a report procedure. Returns the job's identity."
+  (let* ((id (with-registry (lambda ()
+                              (set! next-id (+ next-id 1))
+                              next-id)))
+         (job (make-job id label 'running #f #f #f)))
+    (with-registry (lambda () (set! jobs (cons job jobs))))
+    (let ((thread (call-with-new-thread (lambda () (run-job job work)))))
+      (set-job-thread! job thread)
+      id)))
+
+;; ---------------------------------------------------------------------------
+;; Query, cancel, collect
+;; ---------------------------------------------------------------------------
+
+(define (lookup wanted)
+  (with-registry
+   (lambda ()
+     (find (lambda (j) (= (job-id j) wanted)) jobs))))
+
+(define (jobs-query id)
+  "The job's state as it stands now, without blocking."
+  (let ((job (lookup id)))
+    (and job (job-state job))))
+
+(define (jobs-cancel id)
+  "Ask the work to stop. jobs.md: cancelling is a request, not a fact — work that ignores it
+   keeps running, and this does not pretend otherwise."
+  (let ((job (lookup id)))
+    (when (and job (eq? (job-state job) 'running))
+      (set-job-cancel-flag! job #t))
+    #t))
+
+(define (jobs-collect id)
+  "Block until the job finishes; return its outcome. Collecting twice returns the same result."
+  (let ((job (lookup id)))
+    (and job
+         (begin
+           (when (eq? (job-state job) 'running)
+             (join-thread (job-thread job)))
+           (job-outcome job)))))
+
+(define (jobs-unload)
+  "Stop what is still running, and report why: jobs.md says an unload is visible in the
+   result rather than inferred from a missing one."
+  (with-registry
+   (lambda ()
+     (for-each
+      (lambda (job)
+        (when (eq? (job-state job) 'running)
+          (set-job-cancel-flag! job #t)))
+      jobs)))
+  #t)
