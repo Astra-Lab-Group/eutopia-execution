@@ -166,7 +166,7 @@
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
              (h (start (program "/usr/bin/sh")
-                       (arguments '("-c" "yes eutopia | head -c 200000"))
+                       (arguments '("-c" "i=0; while [ $i -lt 6000 ]; do echo eutopia; i=$((i+1)); done"))
                        (environment '(("PATH" . "/usr/bin:/bin")))
                        (working-directory "/tmp")
                        (stdio 'captured)
