@@ -89,5 +89,30 @@
         (and (eqv? (assq-ref status 'code) 0) (= lines 1)))
       #t))
 
+;; confinement.md §Membership and the 0.1.0 brake: a confined process must not be able to
+;; reach outside its workspace, and refusing at the process boundary is what makes the
+;; isolation real. An in-language filter would be a filter, not a boundary — the release
+;; does not ship on that.
+;;
+;; The target is under HOME, not under TMPDIR: the layer's own policy lists /tmp as
+;; writable, so a file under /tmp would be a write the sandbox is meant to allow, and a
+;; check asserting it was refused would pass for the wrong reason — it passed for exactly
+;; that reason before this path changed.
+(check-that "a confined process cannot write outside its workspace"
+  (let* ((outside (string-append (getenv "HOME") "/eutopia-outside-write.txt"))
+         (st (sandbox-start (program "/usr/bin/sh")
+                            (arguments (list "-c" (string-append "echo leaked > " outside)))
+                            (working-directory root)
+                            (policy (workspace-policy))))
+         (status (sandbox-wait st)))
+    ;; The verdict is taken before the cleanup: deleting the evidence first would make a
+    ;; leak pass as a refusal.
+    (let ((refused (and (not (eqv? (assq-ref status 'code) 0))
+                        (not (file-exists? outside)))))
+      (system* "rm" "-f" outside)
+      ;; A write outside the root must not succeed. Either the process was refused before
+      ;; it could run, or bwrap's read-only root made the write fail.
+      refused)))
+
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))
