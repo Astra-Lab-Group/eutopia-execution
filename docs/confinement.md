@@ -4,6 +4,24 @@ English | [中文](confinement.zh.md)
 
 The constraints a process runs under, and the one place their combination is resolved.
 
+`eutopia-sandbox` is a component. Its shape — the four exports, the service read by key,
+state owned by the instance — is the component contract in the core repository, under
+Assembly, §What a component is.
+
+## The service
+
+**The component publishes the key `eutopia-sandbox`.**
+
+| Operation | Answers |
+|:--|:--|
+| `policy-resolve` | Resolves what a session, in a workspace, may reach |
+| `start` | Starts a process under a resolved policy |
+| `capabilities` | The constraint classes this backend declares |
+| `inside?` | Whether a path is beneath a root |
+| `wait` | Blocks until the confined process exits |
+
+**The backend is chosen when the composition loads; a policy asking for a class no backend declares fails to resolve.**
+
 ## Scope
 
 This document fixes `eutopia-sandbox` and `eutopia-sandbox-policy`: the classes of

@@ -32,12 +32,12 @@ invariants:
 	  echo "the contract suite cannot run"; \
 	  exit 1; \
 	fi
-	guile -L src test/invariants.scm
+	guile -L src -L ../eutopia-cordis/src test/invariants.scm
 
 # The components acting together: a decision that prevents a start, a constraint that reaches
 # the process, and nothing left running.
 integration:
-	guile -L src test/integration.scm
+	guile -L src -L ../eutopia-cordis/src test/integration.scm
 
 # The site builds in strict mode, so a link that resolves nowhere fails here.
 site:

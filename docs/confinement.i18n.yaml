@@ -4,32 +4,35 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Confinement
-  en: 9d846507a9001ba5
-  zh: fc7593130eec7b31
-/2/2:  # Confinement › Scope
+  en: d93cecc201794d77
+  zh: 8177fb561a5be08a
+/2/2:  # Confinement › The service
+  en: 0f5651e99d21466a
+  zh: 98d0a88fe5d0bb37
+/3/3:  # Confinement › Scope
   en: 3aae33f9d34ce00e
   zh: dcdb5cddff5759fc
-/3/3:  # Confinement › Two components, one answer
+/4/4:  # Confinement › Two components, one answer
   en: d3af0f7760dfe6ea
   zh: 314d3724dce22002
-/4/4:  # Confinement › Four classes
+/5/5:  # Confinement › Four classes
   en: b39284337f836ff5
   zh: dfd9031c5b7d867b
-/5/5:  # Confinement › What a resolution contains
+/6/6:  # Confinement › What a resolution contains
   en: 40d38df71a6dd0b0
   zh: eba9e8f33f15a18f
-/6/6:  # Confinement › Membership, and how "inside" is measured
+/7/7:  # Confinement › Membership, and how "inside" is measured
   en: 3ea3a3463a1bc659
   zh: 370cf734a17cb882
-/7/7:  # Confinement › Enforcement
+/8/8:  # Confinement › Enforcement
   en: 1efcf2b2bc69e86a
   zh: 909f2f8861b2fdbd
-/8/8:  # Confinement › When a constraint is violated
+/9/9:  # Confinement › When a constraint is violated
   en: 278e3062c2cb2ac8
   zh: ca680e1d600aeca2
-/9/9:  # Confinement › Widening
+/10/10:  # Confinement › Widening
   en: e49c3c45a6e7d69b
   zh: 7271d9b3aee8c5bd
-/10/10:  # Confinement › What these components guarantee
+/11/11:  # Confinement › What these components guarantee
   en: a0dd3704ea903ecd
   zh: 2181984fffb63178

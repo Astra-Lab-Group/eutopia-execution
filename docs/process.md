@@ -4,6 +4,24 @@ English | [中文](process.zh.md)
 
 Starting a program, handing it input, reading its output, and ending its life.
 
+`eutopia-subprocess` is a component. Its shape — the four exports, the service read by key,
+state owned by the instance — is the component contract in the core repository, under
+Assembly, §What a component is.
+
+## The service
+
+**The component publishes the key `eutopia-subprocess`.**
+
+| Operation | Answers |
+|:--|:--|
+| `start` | Starts a program and returns a handle |
+| `wait` | Blocks until the process exits |
+| `stop` | Stops a running process |
+| `exited?` | Whether the handle has finished |
+| `status` | How the process ended |
+
+**A handle is a value the caller holds; the component keeps no process of its own.**
+
 ## Scope
 
 This document fixes `eutopia-subprocess`: what a caller gives it, what it returns, and what

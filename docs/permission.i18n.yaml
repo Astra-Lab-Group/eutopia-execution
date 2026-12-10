@@ -4,26 +4,29 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Permission
-  en: 9ebc47a756a3c290
-  zh: c3ec18e4985b9ff8
-/2/2:  # Permission › Scope
+  en: cdc502d7819d3e25
+  zh: 5c4519bdd074e9c4
+/2/2:  # Permission › The service
+  en: 1fa31b106c526feb
+  zh: 0a836c472ffcfd3a
+/3/3:  # Permission › Scope
   en: e15a8c67a41031b7
   zh: b1377cd21e65adf0
-/3/3:  # Permission › A decision is about one operation
+/4/4:  # Permission › A decision is about one operation
   en: 9cfc01a06727d5da
   zh: 60de698fe2748a2c
-/4/4:  # Permission › What it does not do
+/5/5:  # Permission › What it does not do
   en: 89f178ce8f3ef856
   zh: c77f9fb753003a83
-/5/5:  # Permission › The policy it reads
+/6/6:  # Permission › The policy it reads
   en: 449f47a97fcbaeee
   zh: e0d0b80cbb6b4647
-/6/6:  # Permission › Where a decision is asked
+/7/7:  # Permission › Where a decision is asked
   en: d59a51ead8405a15
   zh: 1dcb272fc66e39d5
-/7/7:  # Permission › Defaults
+/8/8:  # Permission › Defaults
   en: 39be3fe8cad8fe85
   zh: ef44b611918cb11e
-/8/8:  # Permission › What this component guarantees
+/9/9:  # Permission › What this component guarantees
   en: abb6e4ddf758694d
   zh: 1d17dc902fcc2319

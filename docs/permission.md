@@ -4,6 +4,20 @@ English | [中文](permission.zh.md)
 
 The decision that precedes a start, and the policy it reads.
 
+`eutopia-permission` is a component. Its shape — the four exports, the service read by key,
+state owned by the instance — is the component contract in the core repository, under
+Assembly, §What a component is.
+
+## The service
+
+**The component publishes the key `eutopia-permission`.**
+
+| Operation | Answers |
+|:--|:--|
+| `decide` | Answers allowed or refused, with the rule that decided |
+
+**A decision creates no process and opens no file; the component holds nothing.**
+
 ## Scope
 
 This document fixes `eutopia-permission`: what a decision is asked, what it answers, and what
