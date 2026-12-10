@@ -8,6 +8,7 @@
 ;;; component must hand the kernel an argument vector, not a command line.
 
 (define-module (eutopia subprocess)
+  #:use-module (eutopia service)
   #:use-module (eutopia cordis)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
@@ -18,7 +19,7 @@
   #:use-module (ice-9 popen)
   #:export (
             component-provides component-version
-            subprocess-effect-body subprocess-service service-ref
+            subprocess-effect-body subprocess-service
             subprocess-start
             subprocess-wait
             subprocess-stop
@@ -208,11 +209,6 @@
 
 (define (component-provides) '(eutopia-subprocess))
 (define (component-version) "0.1.0")
-
-(define (service-ref service key)
-  "The operation KEY of SERVICE; one it does not carry is an error at the call site."
-  (let ((p (assq key (cdr service))))
-    (if p (cdr p) (error "eutopia-subprocess: the service has no" key))))
 
 (define (subprocess-service)
   "What a consumer of this component may call."
