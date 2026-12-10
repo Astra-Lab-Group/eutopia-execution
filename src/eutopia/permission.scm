@@ -4,13 +4,14 @@
 ;;; and answers allowed or refused with a rule. It creates no process and opens no file.
 
 (define-module (eutopia permission)
+  #:use-module (eutopia service)
   #:use-module (eutopia cordis)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (ice-9 format)
   #:export (
             component-provides component-version
-            permission-effect-body permission-service service-ref
+            permission-effect-body permission-service
             permission-decide
             allowed? refused?
             refusal-rule
@@ -90,11 +91,6 @@
 
 (define (component-provides) '(eutopia-permission))
 (define (component-version) "0.1.0")
-
-(define (service-ref service key)
-  "The operation KEY of SERVICE; one it does not carry is an error at the call site."
-  (let ((p (assq key (cdr service))))
-    (if p (cdr p) (error "eutopia-permission: the service has no" key))))
 
 (define (permission-service)
   "What a consumer of this component may call."

@@ -11,6 +11,7 @@
 ;;; isolation.
 
 (define-module (eutopia confinement)
+  #:use-module (eutopia service)
   #:use-module (eutopia cordis)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
@@ -22,7 +23,7 @@
   #:use-module (rnrs bytevectors)
   #:export (
             component-provides component-version
-            confinement-effect-body confinement-service service-ref
+            confinement-effect-body confinement-service
             sandbox-policy-resolve
             sandbox-start
             sandbox-capabilities
@@ -255,11 +256,6 @@
 
 (define (component-provides) '(eutopia-sandbox))
 (define (component-version) "0.1.0")
-
-(define (service-ref service key)
-  "The operation KEY of SERVICE; one it does not carry is an error at the call site."
-  (let ((p (assq key (cdr service))))
-    (if p (cdr p) (error "eutopia-sandbox: the service has no" key))))
 
 (define (confinement-service)
   "What a consumer of this component may call."
