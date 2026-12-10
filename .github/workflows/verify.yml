@@ -43,3 +43,6 @@ jobs:
 
       - name: Pairing and contracts
         run: guix shell -D -f guix.scm -- make docs
+
+      - name: The contracts as assertions
+        run: guix shell -D -f guix.scm -- make contract invariants integration
