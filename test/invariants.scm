@@ -160,7 +160,12 @@
                                  (working-directory "/tmp")
                                  (stdio 'captured)))
                         (lambda (key . args) (cons key args)))))
-        (pair? outcome))
+        ;; "Not found and not executable are separate errors" — so this must be not-found,
+        ;; and it must carry the search path it used.
+        (and (pair? outcome)
+             (eq? (car outcome) 'subprocess-not-found)
+             (string? (cadr outcome))
+             (and (string-contains (cadr outcome) "/usr/bin:/bin") #t)))
       #f))
 
 ;; contract §Output: "Capture is bounded ... reaching it truncates the capture while the
@@ -223,7 +228,9 @@
              (outcome (catch #t
                         (lambda () (resolve (session 'no-such-session) (workspace "/nope")))
                         (lambda (key . args) (cons key args)))))
-        (pair? outcome))
+        ;; The refusal names the resolution, not an arbitrary later failure.
+        (and (pair? outcome)
+             (eq? (car outcome) 'policy-unresolved)))
       #f))
 
 ;; contract §Enforcement: "An error establishing a constraint prevents the start ... This is
@@ -249,9 +256,11 @@
                                  (working-directory workspace-root)
                                  (policy policy-value)))
                         (lambda (key . args) (cons key args)))))
-        ;; Refused, because this backend does not claim `resources`.
+        ;; Refused, because this backend does not claim `resources` — and the refusal names
+        ;; the class rather than failing somewhere later.
         (and (not (memq 'resources offered))
-             (pair? outcome)))
+             (pair? outcome)
+             (eq? (car outcome) 'constraint-unavailable)))
       #f))
 
 ;;; ===========================================================================
@@ -376,6 +385,35 @@
       #f))
 
 ;;; ===========================================================================
+
+
+;;; ---------------------------------------------------------------------------
+;;; The component contract, checked for every component this repository ships.
+;;;
+;;; assembly.md §What a component is: a module exports what it provides, the version it is,
+;;; its effect body and its service, plus the reader a consumer uses. An operation reached
+;;; by calling the module is a second interface.
+;;; ---------------------------------------------------------------------------
+
+(define (module-export-list name)
+  "The names the module called NAME exports."
+  (let ((iface (resolve-interface name)) (out '()))
+    (module-for-each (lambda (sym var) (set! out (cons sym out))) iface)
+    out))
+
+(define (component-contract-holds? module)
+  (let ((iface (module-export-list module)))
+    (and (if (memq 'component-provides iface) #t #f)
+         (if (memq 'component-version iface) #t #f))))
+
+(check-that "eutopia-subprocess exports the component contract"
+  (component-contract-holds? '(eutopia subprocess)))
+
+(check-that "eutopia-sandbox exports the component contract"
+  (component-contract-holds? '(eutopia confinement)))
+
+(check-that "eutopia-permission exports the component contract"
+  (component-contract-holds? '(eutopia permission)))
 
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))

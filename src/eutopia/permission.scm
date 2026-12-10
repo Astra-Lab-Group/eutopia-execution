@@ -4,10 +4,15 @@
 ;;; and answers allowed or refused with a rule. It creates no process and opens no file.
 
 (define-module (eutopia permission)
+  #:use-module (eutopia service)
+  #:use-module (eutopia cordis)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (ice-9 format)
-  #:export (permission-decide
+  #:export (
+            component-provides component-version
+            permission-effect-body permission-service
+            permission-decide
             allowed? refused?
             refusal-rule
             make-policy
@@ -79,3 +84,23 @@
           (if matching
               (make-decision #t (third matching))
               (make-decision #f 'not-covered))))))
+
+;; ---------------------------------------------------------------------------
+;; The component
+;; ---------------------------------------------------------------------------
+
+(define (component-provides) '(eutopia-permission))
+(define (component-version) "0.1.0")
+
+(define (permission-service)
+  "What a consumer of this component may call."
+  (list 'service
+        (cons 'decide permission-decide)
+        (cons 'allowed? allowed?)
+        (cons 'refused? refused?)
+        (cons 'refusal-rule refusal-rule)))
+
+(define (permission-effect-body ctx config)
+  "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
+  (ctx-provide ctx 'eutopia-permission (permission-service)))
+
