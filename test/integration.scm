@@ -61,8 +61,10 @@
                                      (working-directory root)
                                      (policy policy-value)))
                     (lambda (key . args) (cons key args)))))
+    ;; The refusal must name the class it could not establish, not fail for another reason.
     (and (not (memq 'resources offered))
-         (pair? outcome))))
+         (pair? outcome)
+         (eq? (car outcome) 'constraint-unavailable))))
 
 ;; The layer end to end: a permitted start under a policy that IS establishable produces a
 ;; process, and the process reports its exit status.
