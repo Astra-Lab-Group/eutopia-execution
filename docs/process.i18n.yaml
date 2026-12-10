@@ -4,29 +4,32 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Process
-  en: 49f25e711aa4471e
-  zh: d49f01e2b22c81f7
-/2/2:  # Process › Scope
+  en: 85a8cec533917e36
+  zh: e9709ef361ff30ee
+/2/2:  # Process › The service
+  en: e55c1f4a807d7ddb
+  zh: 7e477089e358da40
+/3/3:  # Process › Scope
   en: 01fa26eaa814bfbb
   zh: 87fa39a1ba1795d3
-/3/3:  # Process › A program and its arguments
+/4/4:  # Process › A program and its arguments
   en: bb542577e56ca093
   zh: 98efe557cf990088
-/4/4:  # Process › What this component does not do
+/5/5:  # Process › What this component does not do
   en: d18f509daa37a79f
   zh: 6b98ae4f61298d53
-/5/5:  # Process › Resolution
+/6/6:  # Process › Resolution
   en: adc33367d8e2633b
   zh: 5e4cb57101eeeece
-/6/6:  # Process › The handle
+/7/7:  # Process › The handle
   en: fd4974c37b444438
   zh: efc6c47d03c05b2a
-/7/7:  # Process › Output
+/8/8:  # Process › Output
   en: c5c3bea3e3e156ca
   zh: 7cee31566fe8b3b6
-/8/8:  # Process › Exit
+/9/9:  # Process › Exit
   en: b689b3adbc1a4e76
   zh: ba4f25d420e88049
-/9/9:  # Process › What this component guarantees
+/10/10:  # Process › What this component guarantees
   en: 63110a22e0077c0d
   zh: d442a1eedd92eaaf

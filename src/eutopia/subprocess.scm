@@ -8,6 +8,7 @@
 ;;; component must hand the kernel an argument vector, not a command line.
 
 (define-module (eutopia subprocess)
+  #:use-module (eutopia cordis)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (srfi srfi-11)
@@ -15,7 +16,10 @@
   #:use-module (rnrs bytevectors)
   #:use-module (ice-9 format)
   #:use-module (ice-9 popen)
-  #:export (subprocess-start
+  #:export (
+            component-provides component-version
+            subprocess-effect-body subprocess-service service-ref
+            subprocess-start
             subprocess-wait
             subprocess-stop
             subprocess-exited?
@@ -197,3 +201,29 @@
    child's pid to Guile, so this reports that it could not signal rather than pretending the
    process stopped; a caller that needs a stoppable process waits on it instead."
   #f)
+
+;; ---------------------------------------------------------------------------
+;; The component
+;; ---------------------------------------------------------------------------
+
+(define (component-provides) '(eutopia-subprocess))
+(define (component-version) "0.1.0")
+
+(define (service-ref service key)
+  "The operation KEY of SERVICE; one it does not carry is an error at the call site."
+  (let ((p (assq key (cdr service))))
+    (if p (cdr p) (error "eutopia-subprocess: the service has no" key))))
+
+(define (subprocess-service)
+  "What a consumer of this component may call."
+  (list 'service
+        (cons 'start subprocess-start)
+        (cons 'wait subprocess-wait)
+        (cons 'stop subprocess-stop)
+        (cons 'exited? subprocess-exited?)
+        (cons 'status subprocess-status)))
+
+(define (subprocess-effect-body ctx config)
+  "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
+  (ctx-provide ctx 'eutopia-subprocess (subprocess-service)))
+
