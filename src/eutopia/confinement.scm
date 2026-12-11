@@ -27,7 +27,7 @@
             sandbox-policy-resolve
             sandbox-start
             sandbox-capabilities
-            sandbox-path-inside?
+            sandbox-path-inside? sandbox-backend seatbelt-profile windows-arguments
             sandbox-wait
             ;; The keyword forms the contract is written in.
             session workspace program arguments environment working-directory policy))
@@ -118,17 +118,92 @@
                      candidate
                      (loop (cdr dirs)))))))))
 
-(define (sandbox-capabilities)
-  "The constraint classes this backend can establish. confinement.md: a backend declares what
-   it can serve, and a policy asking for a class it does not declare fails to resolve rather
-   than being silently skipped.
+;; isolation.md §Platform differences: "A backend declares the classes it can establish, and the
+;; declaration is what a policy is checked against." Each platform's mechanism is a backend; the
+;; one whose mechanism is present on this host is the one that serves.
+(define (host-backend)
+  "The backend this host offers, or #f. Probed by mechanism rather than by name, because a name
+   is what the deployment believes and a mechanism is what is there."
+  (cond ((which "bwrap") 'linux)
+        ((which "sandbox-exec") 'darwin)
+        (else #f)))
 
-   bwrap builds mount, network and pid namespaces before exec, so those three are claimed.
-   It does not apply cgroups, so `resources` is not: a policy asking for a memory cap is
-   refused rather than accepted and ignored."
-  (if (which "bwrap")
-      '(filesystem network process)
-      '()))
+(define (backend-capabilities backend)
+  (case backend
+    ;; bwrap builds mount, network and pid namespaces before exec.
+    ((linux) '(filesystem network process))
+    ;; Seatbelt writes a profile for files and the network; it sets no resource limits.
+    ((darwin) '(filesystem network))
+    ;; A restricted token and a Job Object cover files and the process tree; no network policy.
+    ((windows) '(filesystem process))
+    (else '())))
+
+(define (sandbox-capabilities . args)
+  "The constraint classes the serving backend can establish.
+
+   confinement.md: a backend declares what it can serve, and a policy asking for a class it does
+   not declare fails to resolve rather than being silently skipped."
+  (backend-capabilities (host-backend)))
+
+(define (sandbox-backend)
+  "Which backend serves this host, for a caller that wants to say so."
+  (host-backend))
+
+;; ---------------------------------------------------------------------------
+;; The two generators this release does not run
+;; ---------------------------------------------------------------------------
+
+;; isolation.md: "Profile generated" is a claim of one part and not the other. These are functions
+;; from a policy to what the host's mechanism reads, so they are asserted here; whether the host
+;; enforces the result is not observed on this machine.
+
+;; A field is a two-element list `(key value)`, as everywhere else in this project. `cdr` would
+;; hand back a list holding the value, which is not the value.
+(define (policy-field alist key)
+  (let ((p (and (list? alist) (assq key (filter pair? alist)))))
+    (and p (cadr p))))
+
+(define (policy-filesystem pol)
+  (policy-field pol 'filesystem))
+
+(define (policy-writable pol)
+  (or (policy-field (policy-filesystem pol) 'writable) '()))
+
+(define (policy-network pol)
+  (policy-field pol 'network))
+
+(define (quote-sbpl path)
+  (string-append "\"" (string-join (string-split path #\") "\\\"") "\""))
+
+(define (seatbelt-profile pol)
+  "The SBPL program a macOS host is given for POL. Default deny, read everywhere, write where the
+   policy says, and no network when the policy asks for none."
+  (let* ((writable (or (policy-writable pol) '()))
+         (lines (append
+                 (list "(version 1)"
+                       "(allow default)"
+                       "(deny file-write*)")
+                 (map (lambda (root)
+                        (string-append "(allow file-write* (subpath "
+                                       (quote-sbpl root) "))"))
+                      writable)
+                 (list "(allow file-write* (subpath \"/tmp\"))")
+                 (if (eq? (policy-network pol) 'none)
+                     (list "(deny network*)")
+                     '()))))
+    (string-join lines "\n")))
+
+(define (windows-arguments pol)
+  "The argv a Windows helper is given for POL: the ceilings it sets on a Job Object, and whether
+   the workspace is mounted read-only."
+  (let* ((proc (policy-field pol 'process))
+         (memory (policy-field proc 'memory-bytes))
+         (pids (policy-field proc 'pids))
+         (mode (policy-field pol 'mode)))
+    (append
+     (if memory (list (format #f "--job-memory-bytes=~a" memory)) '())
+     (if pids (list (format #f "--active-processes=~a" pids)) '())
+     (if (eq? mode 'read-only) (list "--read-only") '()))))
 
 ;; ---------------------------------------------------------------------------
 ;; Resolution
