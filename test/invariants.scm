@@ -9,6 +9,7 @@
 ;;; rather than a silently skipped test.
 
 (use-modules (srfi srfi-1)
+             (srfi srfi-13)
              (ice-9 format)
              (ice-9 receive))
 
@@ -414,6 +415,29 @@
 
 (check-that "eutopia-permission exports the component contract"
   (component-contract-holds? '(eutopia permission)))
+
+;; isolation.md §Platform differences: "the profile generator is asserted while enforcement is
+;; not". These are the generators for the two hosts this machine is not.
+(define *test-policy*
+  '((mode workspace-write)
+    (filesystem ((root "/") (writable ("/work"))))
+    (network none)
+    (process ((memory-bytes 1048576) (pids 64)))))
+
+(check-that "the seatbelt profile denies the network and writes only where the policy says"
+  (let ((profile ((module-ref confinement 'seatbelt-profile) *test-policy*)))
+    (and (string-contains profile "(deny network*)")
+         (string-contains profile "/work")
+         (not (string-contains profile "(allow file-write* (subpath \"/\"))")))))
+
+(check-that "the windows helper receives the ceilings the policy asks for"
+  (let ((args ((module-ref confinement 'windows-arguments) *test-policy*)))
+    (and (member "--job-memory-bytes=1048576" args)
+         (member "--active-processes=64" args)
+         #t)))
+
+(check-that "the backend this host offers is the one whose mechanism is present"
+  (equal? ((module-ref confinement 'sandbox-backend)) 'linux))
 
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))
