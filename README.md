@@ -14,7 +14,6 @@ doing it:
 |:--|:--|
 | `eutopia-subprocess` | Starts a program with its arguments, and owns its lifetime |
 | `eutopia-sandbox` | Establishes the constraints a process runs under |
-| `eutopia-sandbox-policy` | Resolves what this session, in this workspace, may reach |
 | `eutopia-permission` | Decides whether one operation is permitted, before it starts |
 | `eutopia-approval` | Asks a human before an operation with consequences |
 | `eutopia-jobs` | Background work: submit, query, cancel, collect |

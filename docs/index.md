@@ -10,7 +10,6 @@ Six components between a tool asking for something and the operating system doin
 |:--|:--|
 | `eutopia-subprocess` | [Process](process.md) |
 | `eutopia-sandbox` | [Confinement](confinement.md) |
-| `eutopia-sandbox-policy` | [Confinement](confinement.md) |
 | `eutopia-permission` | [Permission](permission.md) |
 | `eutopia-approval` | [Approval](approval.md) |
 | `eutopia-jobs` | [Jobs](jobs.md) |

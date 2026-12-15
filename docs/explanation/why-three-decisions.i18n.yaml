@@ -4,14 +4,14 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Why a start is three decisions
-  en: bdc844fb1e1fd7bd
-  zh: 2d2e677535ff4078
+  en: ac286dc2a5de042d
+  zh: ec2b8911442b94c6
 /2/2:  # Why a start is three decisions › They are asked at different times, and answer different questions
-  en: 4380490a92df7ff3
-  zh: 92def4ca056f1255
+  en: 2be6ab8393609840
+  zh: 36e783c03a018bf5
 /3/3:  # Why a start is three decisions › One answer, read twice
-  en: bc0ceddbf5f2e8ba
-  zh: 7caab67e473cfa7f
+  en: bbab64d786f072cd
+  zh: 99fafb4e302d3670
 /4/4:  # Why a start is three decisions › Credentials are not here
   en: 55372e35ea9d1de7
   zh: 275e3d2d528209f3
