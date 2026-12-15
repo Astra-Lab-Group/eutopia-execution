@@ -1,10 +1,10 @@
 ;;; eutopia-confinement — the constraints a process runs under, and the one place their
 ;;; combination is resolved.
 ;;;
-;;; Written from docs/confinement.md. Two components ship from this module:
-;;;
-;;;   eutopia-sandbox-policy   resolves what a session, in a workspace, may reach
-;;;   eutopia-sandbox          establishes those constraints on a process about to start
+;;; Written from docs/confinement.md. This module ships `eutopia-sandbox`: it takes a policy
+;;; that has already been resolved and establishes it on a process about to start. The
+;;; resolution itself — what a session in a workspace may reach, and the mode it runs under —
+;;; is `eutopia-sandbox-policy`, in (eutopia sandbox-policy).
 ;;;
 ;;; The mechanism is the host's: on Linux this backend drives `bwrap`, which builds the
 ;;; namespaces before exec. The component contributes the decision and the refusal, not the
@@ -19,23 +19,19 @@
   #:use-module (ice-9 format)
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 popen)
+  #:use-module (ice-9 textual-ports)
   #:use-module (ice-9 binary-ports)
   #:use-module (rnrs bytevectors)
   #:export (
             component-provides component-version
             sandbox-effect-body sandbox-service
-            sandbox-policy-resolve
             sandbox-start
             sandbox-capabilities
-            sandbox-path-inside? sandbox-backend seatbelt-profile windows-arguments
+            sandbox-backend seatbelt-profile windows-arguments
             sandbox-wait
             ;; The keyword forms the contract is written in.
-            session workspace program arguments environment working-directory policy))
+            program arguments environment working-directory policy))
 
-(define-syntax session
-  (syntax-rules () ((_ value) (list 'session value))))
-(define-syntax workspace
-  (syntax-rules () ((_ value) (list 'workspace value))))
 (define-syntax program
   (syntax-rules () ((_ value) (list 'program value))))
 (define-syntax arguments
@@ -54,54 +50,6 @@
 (define (ref alist key)
   (let ((p (assq key alist)))
     (and p (cdr p))))
-
-;; ---------------------------------------------------------------------------
-;; Membership
-;; ---------------------------------------------------------------------------
-
-(define (normalise path)
-  "Resolve \".\" and \"..\" segments textually. Used for the part of a path that does not
-   exist yet, where canonicalize-path has nothing to resolve against."
-  (let loop ((parts (string-split path #\/)) (out '()))
-    (cond ((null? parts) (string-join (reverse out) "/"))
-          ((or (string=? (car parts) "") (string=? (car parts) "."))
-           (loop (cdr parts) out))
-          ((string=? (car parts) "..")
-           (loop (cdr parts) (if (null? out) out (cdr out))))
-          (else (loop (cdr parts) (cons (car parts) out))))))
-
-(define (canonical path)
-  "The canonical form of PATH: symlinks resolved, and \"..\" applied to the canonical form of
-   the directory it names rather than to its text. A path whose tail does not exist is
-   normalised from the longest existing prefix, so that \"<root>/../secrets\" is outside the
-   root even when `<root>/../secrets` does not exist."
-  (let ((absolute (if (absolute-file-name? path)
-                      path
-                      (string-append (getcwd) "/" path))))
-    (catch #t
-      (lambda () (canonicalize-path absolute))
-      (lambda (key . args)
-        (let loop ((p absolute) (tail '()))
-          (cond
-           ((file-exists? p)
-            (apply string-append
-                   (canonicalize-path p)
-                   (map (lambda (t) (string-append "/" t)) tail)))
-           ((string=? p "/") (string-append "/" (string-join tail "/")))
-           (else (loop (dirname p) (cons (basename p) tail)))))))))
-
-(define (path-prefix? prefix path)
-  (or (string=? prefix path)
-      (and (string-prefix? prefix path)
-           (let ((n (string-length prefix)))
-             (or (string=? prefix "/")
-                 (char=? (string-ref path n) #\/))))))
-
-(define (sandbox-path-inside? path root)
-  "confinement.md §Membership: the test is whether the canonical form of the path is beneath
-   the canonical form of the root. `<root>-old` shares a prefix and is outside; a `..` and a
-   symlink are decided by where the operation would reach."
-  (path-prefix? (canonical root) (canonical path)))
 
 ;; ---------------------------------------------------------------------------
 ;; Capabilities
@@ -206,37 +154,6 @@
      (if (eq? mode 'read-only) (list "--read-only") '()))))
 
 ;; ---------------------------------------------------------------------------
-;; Resolution
-;; ---------------------------------------------------------------------------
-
-(define (existing-paths paths)
-  "The paths that exist and are not symlinks. A path that is a symlink to a directory is
-   reachable through its target, which is already bound; binding the link itself is what
-   bwrap refuses."
-  (filter (lambda (p)
-            (and (file-exists? p)
-                 (not (eq? 'symlink (stat:type (lstat p))))))
-          paths))
-
-(define (sandbox-policy-resolve . fields)
-  "Resolve what this session, in this workspace, may reach.
-   confinement.md: the default is workspace-write, none, isolated; an unresolvable session is
-   an error rather than the default."
-  (let ((sess (field fields 'session))
-        (ws (field fields 'workspace)))
-    (when (not sess)
-      (throw 'policy-unresolved "a resolution needs a session"))
-    (when (or (not ws) (not (file-exists? ws)))
-      (throw 'policy-unresolved
-             (format #f "the workspace ~a does not exist" ws)))
-    (list (cons 'filesystem
-                (list (cons 'root (canonical ws))
-                      (cons 'read-only (existing-paths '("/usr" "/gnu/store" "/etc")))
-                      (cons 'writable (list (canonical ws) "/tmp"))))
-          (cons 'network 'none)
-          (cons 'process 'isolated))))
-
-;; ---------------------------------------------------------------------------
 ;; Start under a policy
 ;; ---------------------------------------------------------------------------
 
@@ -275,19 +192,26 @@
      (define (name h) (accessor h)))))
 
 (define-record-type <confined>
-  (make-confined port state status output)
+  (make-confined port state status output error-output err-file)
   confined?
   (port    confined-port)
   (state   confined-state  set-confined-state!)
   (status  confined-status set-confined-status!)
-  (output  confined-output set-confined-output!))
+  (output  confined-output set-confined-output!)
+  ;; Standard error is kept apart from standard output: terminal.md §What the model receives
+  ;; says a caller that cannot tell them apart reads a warning as a result.
+  (error-output confined-error-output set-confined-error-output!)
+  (err-file   confined-err-file))
 
 (define (sandbox-start . fields)
   "Take a resolved policy and a start request, and produce a constrained process.
    confinement.md: an error establishing a constraint prevents the start; 'could not confine'
    is never reported as 'ran anyway'."
   (let* ((pol (field fields 'policy))
-         (missing (missing-capabilities pol)))
+         (mode (and (list? pol) (ref pol 'mode)))
+         ;; confinement.md §Modes: danger-full-access bypasses confinement, so no class has to
+         ;; be established for it.
+         (missing (if (eq? mode 'danger-full-access) '() (missing-capabilities pol))))
     (when (pair? missing)
       (throw 'constraint-unavailable
              (format #f "this backend cannot establish ~a"
@@ -296,13 +220,34 @@
            (args (or (field fields 'arguments) '()))
            (wd (or (field fields 'working-directory) (getcwd)))
            (previous (getcwd))
-           (command (append (list (which "bwrap")) (bwrap-arguments pol) (list "--chdir" wd program) args)))
+           ;; Standard error goes to a file of its own. `open-pipe*` captures one stream, and a
+           ;; shell redirection around the argv does not quote the caller's arguments: the
+           ;; wrapper passes them through "$@" so they reach the program exactly as given.
+           (err-file (string-append (or (getenv "TMPDIR") "/tmp")
+                                    "/eutopia-sandbox-err-"
+                                    (number->string (getpid)) "-"
+                                    (number->string (random 1000000))))
+           ;; confinement.md §Modes: danger-full-access starts the process as it was written.
+           (wrapped (if (eq? mode 'danger-full-access)
+                        (append (list program) args)
+                        (append (list (which "bwrap")) (bwrap-arguments pol)
+                                (list "--chdir" wd program) args)))
+           (command (append (list "/bin/sh" "-c" "exec \"$@\" 2>\"$0\"" err-file "--")
+                            wrapped)))
       (dynamic-wind
         (lambda () (chdir wd))
         (lambda ()
           (let ((port (apply open-pipe* OPEN_READ command)))
-            (make-confined port 'running #f "")))
+            (make-confined port 'running #f "" #f err-file)))
         (lambda () (chdir previous))))))
+
+(define (read-error-file path)
+  "The standard error the child wrote to PATH, or the empty string."
+  (if (and path (file-exists? path))
+      (let ((s (call-with-input-file path get-string-all)))
+        (delete-file path)
+        s)
+      ""))
 
 (define (sandbox-wait h)
   "Block until the confined process exits; return how it ended."
@@ -314,12 +259,15 @@
                      (raw (close-pipe (confined-port h)))
                      (signal (logand raw #x7f))
                      (code (logand (ash raw -8) #xff))
+                     (errors (read-error-file (confined-err-file h)))
                      (status (list (cons 'exited? (zero? signal))
                                    (cons 'code (if (zero? signal) code #f))
                                    (cons 'signal (if (zero? signal) #f signal))
-                                   (cons 'output output))))
+                                   (cons 'output output)
+                                   (cons 'error-output errors))))
                 (set-confined-status! h status)
                 (set-confined-output! h output)
+                (set-confined-error-output! h errors)
                 (set-confined-state! h 'exited)
                 status)
               (loop (cons (utf8->string chunk) chunks)))))
@@ -332,13 +280,14 @@
 (define (component-provides) '(eutopia-sandbox))
 (define (component-version) "0.1.0")
 
+;; The resolution and the membership question are `eutopia-sandbox-policy`'s: this component
+;; takes a resolved policy and establishes it. A consumer that wants the policy asks the
+;; policy component, not this one.
 (define (sandbox-service)
   "What a consumer of this component may call."
   (list 'service
-        (cons 'policy-resolve sandbox-policy-resolve)
         (cons 'start sandbox-start)
         (cons 'capabilities sandbox-capabilities)
-        (cons 'inside? sandbox-path-inside?)
         (cons 'wait sandbox-wait)))
 
 (define (sandbox-effect-body ctx config)
