@@ -8,8 +8,10 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (ice-9 format)
+  #:use-module (eutopia cordis)
   #:use-module (ice-9 threads)
-  #:export (jobs-submit jobs-query jobs-cancel jobs-collect
+  #:export (component-provides component-version jobs-service jobs-effect-body
+            jobs-submit jobs-query jobs-cancel jobs-collect
             job-cancelled? job-failed?
             job-state
             jobs-unload))
@@ -136,3 +138,25 @@
           (set-job-cancel-flag! job #t)))
       jobs)))
   #t)
+
+;; ---------------------------------------------------------------------------
+;; The component
+;; ---------------------------------------------------------------------------
+
+(define (component-provides) '(eutopia-jobs))
+(define (component-version) "0.1.0")
+
+(define (jobs-service)
+  "What a consumer of this component may call."
+  (list 'service
+        (cons 'submit jobs-submit)
+        (cons 'query jobs-query)
+        (cons 'cancel jobs-cancel)
+        (cons 'collect jobs-collect)
+        (cons 'cancelled? job-cancelled?)
+        (cons 'failed? job-failed?)))
+
+(define (jobs-effect-body ctx config)
+  "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
+  (ctx-effect ctx (lambda () (register-revert! jobs-unload)) "jobs")
+  (ctx-provide ctx 'eutopia-jobs (jobs-service)))
