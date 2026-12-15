@@ -456,7 +456,7 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-sandbox))
-(define (component-version) "0.1.0")
+(define (component-version) "0.2.0")
 
 (define (config-field config key)
   (let ((p (and (list? config) (assq key config))))
