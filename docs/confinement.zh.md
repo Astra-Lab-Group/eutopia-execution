@@ -4,19 +4,29 @@
 
 一个进程运行于其下的约束，以及它们的组合被解析出来的那一处。
 
-`eutopia-sandbox` 是一个组件。它的形状——四个导出、按键读取的服务、属于实例的状态——是核心
-仓库里装配文档的 §组件是什么 一节的组件契约。
+`eutopia-sandbox` 与 `eutopia-sandbox-policy` 是两个组件。它们的形状——四个导出、按键读取的
+服务、属于实例的状态——是核心仓库里装配文档的 §组件是什么 一节的组件契约。
 
 ## 服务
 
-**组件公布键 `eutopia-sandbox`。**
+**`eutopia-sandbox-policy` 公布键 `eutopia-sandbox-policy`。**
 
 | 操作 | 回答什么 |
 |:--|:--|
-| `policy-resolve` | 解析某个会话在某个工作区里可触及什么 |
+| `resolve` | 某个会话在某个工作区里可触及什么，按其会话携带的模式 |
+| `mode-of` | 会话记录携带的模式，或部署默认值 |
+| `set-mode!` | 在会话上记录一次模式切换：条目追加到它的记录里 |
+| `inside?` | 一个路径是否在一个根之内 |
+| `mode?` | 一个值是否是三种模式之一 |
+| `modes` | 这个版本认识的三种模式 |
+| `default-mode` | 没有切换的会话所运行的默认模式 |
+
+**`eutopia-sandbox` 公布键 `eutopia-sandbox`。**
+
+| 操作 | 回答什么 |
+|:--|:--|
 | `start` | 在一个已解析的策略下启动进程 |
 | `capabilities` | 这个后端声明能建立的约束类别 |
-| `inside?` | 一个路径是否在一个根之内 |
 | `wait` | 阻塞直到被约束的进程退出 |
 
 **后端在组合加载时被选定；一个要求某类别而没有任何后端声明它的策略解析失败。**
@@ -62,23 +72,49 @@
   (session session-id)
   (workspace "/workspace/project"))
 ;; =>
+(mode workspace-write)
 (filesystem (root "/workspace/project")
             (read-only '("/usr" "/gnu/store"))
             (writable '("/workspace/project" "/tmp/build")))
-(network none)
+(network host)
 (process isolated)
 (resources ((memory . "2GiB") (cpu-seconds . 600) (processes . 256)))
 ```
 
 | 字段 | 取值 |
 |:--|:--|
+| `mode` | `read-only`、`workspace-write`、`danger-full-access` |
 | `filesystem` | 一个根、其下可读的路径、可写的路径 |
-| `network` | `none`、`loopback`、`unrestricted` |
+| `network` | `none`、`host` |
 | `process` | `isolated`、`shared` |
 | `resources` | 一组上限，或 `unbounded` |
 
-**默认是 `workspace-write`、`none`、`isolated`。** 需要网络的工具声明它，而这项声明出现在
-实例文档里，不是由工具的身份暗示出来的。
+**默认是 `workspace-write`、`host`、`isolated`。** 想要更严的部署在策略组件的 config 里声明它
+（`(mode read-only)` 或 `(network none)`），而这项声明出现在实例文档里，不是由某个工具的身份
+暗示出来的。`danger-full-access` 完全绕过约束：进程按其原样启动，且 `process` 成为 `shared`。
+
+## 模式
+
+**模式管文件系统约束，它有三个值，与参照实现相同。** 一个会话的权限控制就是其中之一。
+
+| 模式 | 文件系统 | 进程 |
+|:--|:--|:--|
+| `read-only` | 没有任何路径可写 | `isolated` |
+| `workspace-write` | 工作区以及后端的临时区 | `isolated` |
+| `danger-full-access` | 不约束：进程按其原样启动 | `shared` |
+
+**组合不认识的模式在加载时被拒。** 部署配置里的笔误要大声地失败，而不是静默地按默认运行。
+
+## 会话携带它的模式
+
+**一次模式切换是会话记录上的一条仅记日志的条目，解析时折叠最后一条。**
+`effective = 最后一条 sandbox-mode 条目 ?? 部署默认`；没有条目的会话运行在组件 config 的
+`mode` 下。这条条目不是模型读到的消息：投影忽略它的 kind。
+
+**一次切换在重启后仍在，两个会话永不看到对方的模式。** 条目在会话自己的记录里，所以重放能
+重建它；记录之外没有任何东西改动模式状态。
+
+**`set-mode!` 是写入路径。** 它校验模式并追加条目；手上没有会话记录的调用方会被拒。
 
 **无法解析不是兜底。** 如果某个会话的策略无法解析——工作区已不存在、会话未知——答案是一个
 错误，不是默认值。一个因意外而抵达的默认值，是一条没人选择过的边界。

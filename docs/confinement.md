@@ -4,20 +4,30 @@ English | [中文](confinement.zh.md)
 
 The constraints a process runs under, and the one place their combination is resolved.
 
-`eutopia-sandbox` is a component. Its shape — the four exports, the service read by key,
-state owned by the instance — is the component contract in the core repository, under
-Assembly, §What a component is.
+`eutopia-sandbox` and `eutopia-sandbox-policy` are two components. Their shape — the four
+exports, the service read by key, state owned by the instance — is the component contract in
+the core repository, under Assembly, §What a component is.
 
-## The service
+## The services
 
-**The component publishes the key `eutopia-sandbox`.**
+**`eutopia-sandbox-policy` publishes the key `eutopia-sandbox-policy`.**
 
 | Operation | Answers |
 |:--|:--|
-| `policy-resolve` | Resolves what a session, in a workspace, may reach |
+| `resolve` | What a session, in a workspace, may reach, under the mode the session carries |
+| `mode-of` | The mode a session's record carries, or the deployment default |
+| `set-mode!` | Records a mode switch on the session: the entry is appended to its record |
+| `inside?` | Whether a path is beneath a root |
+| `mode?` | Whether a value is one of the three modes |
+| `modes` | The three modes this release knows |
+| `default-mode` | The mode a session without a switch runs under |
+
+**`eutopia-sandbox` publishes the key `eutopia-sandbox`.**
+
+| Operation | Answers |
+|:--|:--|
 | `start` | Starts a process under a resolved policy |
 | `capabilities` | The constraint classes this backend declares |
-| `inside?` | Whether a path is beneath a root |
 | `wait` | Blocks until the confined process exits |
 
 **The backend is chosen when the composition loads; a policy asking for a class no backend declares fails to resolve.**
@@ -67,24 +77,56 @@ before its confinement began still holds the descriptor.
   (session session-id)
   (workspace "/workspace/project"))
 ;; =>
+(mode workspace-write)
 (filesystem (root "/workspace/project")
             (read-only '("/usr" "/gnu/store"))
             (writable '("/workspace/project" "/tmp/build")))
-(network none)
+(network host)
 (process isolated)
 (resources ((memory . "2GiB") (cpu-seconds . 600) (processes . 256)))
 ```
 
 | Field | Values |
 |:--|:--|
+| `mode` | `read-only`, `workspace-write`, `danger-full-access` |
 | `filesystem` | A root, the paths readable beneath it, the paths writable |
-| `network` | `none`, `loopback`, `unrestricted` |
+| `network` | `none`, `host` |
 | `process` | `isolated`, `shared` |
 | `resources` | A limit set, or `unbounded` |
 
-**The default is `workspace-write`, `none`, `isolated`.** A tool that needs the network
-declares it, and the declaration is visible in the instance document rather than implied by
-the tool's identity.
+**The default is `workspace-write`, `host`, `isolated`.** A deployment that wants a stricter
+instance declares it in the policy component's config (`(mode read-only)` or `(network none)`),
+and the declaration is visible in the instance document rather than implied by a tool's
+identity. `danger-full-access` bypasses confinement entirely: the process is started as it was
+written, and `process` becomes `shared`.
+
+## Modes
+
+**The mode governs filesystem confinement, and it has three values, the same three the
+reference implementation uses.** A session's permission control is one of them.
+
+| Mode | Filesystem | Process |
+|:--|:--|:--|
+| `read-only` | No path is writable | `isolated` |
+| `workspace-write` | The workspace and the backend's temp area | `isolated` |
+| `danger-full-access` | No confinement: the process is started as written | `shared` |
+
+**A mode the composition does not know is refused when it loads.** A typo in a deployment's
+config fails loud rather than silently running under the default.
+
+## The session carries its mode
+
+**A mode switch is one log-only entry on the session record, and the resolution folds the last
+one.** `effective = last sandbox-mode entry ?? deployment default`; a session without an entry
+runs under `mode` from the component's config. The entry is not a message the model reads: the
+projection ignores its kind.
+
+**A switch survives a restart, and two sessions never see each other's mode.** The entry is in
+the session's own record, so replay reconstructs it; nothing outside the record mutates mode
+state.
+
+**`set-mode!` is the write path.** It validates the mode and appends the entry; a caller that
+is not holding a session record is refused.
 
 **Unresolved is not a fallback.** If a session's policy cannot be resolved — the workspace is
 gone, the session is unknown — the answer is an error, not the default. A default reached by

@@ -63,6 +63,12 @@
   (syntax-rules () ((_ value) (list 'answerer value))))
 (define-syntax policy
   (syntax-rules () ((_ value) (list 'policy value))))
+(define-syntax mode
+  (syntax-rules () ((_ value) (list 'mode value))))
+(define-syntax id
+  (syntax-rules () ((_ value) (list 'id value))))
+(define-syntax producer
+  (syntax-rules () ((_ value) (list 'producer value))))
 
 ;; jobs.md: "The work learns it was cancelled through the handle it was given, and stops
 ;; when it reaches a point where stopping is safe." The test's work cooperates, because a
@@ -77,6 +83,7 @@
 
 (define subprocess (resolve-module '(eutopia subprocess) #:ensure #f))
 (define confinement (resolve-module '(eutopia confinement) #:ensure #f))
+(define sandbox-policy (resolve-module '(eutopia sandbox-policy) #:ensure #f))
 (define permission (resolve-module '(eutopia permission) #:ensure #f))
 (define approval (resolve-module '(eutopia approval) #:ensure #f))
 (define jobs (resolve-module '(eutopia jobs) #:ensure #f))
@@ -193,7 +200,11 @@
 
 (define (confinement-ready?)
   (need "confinement" confinement
-        '(sandbox-policy-resolve sandbox-start sandbox-capabilities sandbox-path-inside?)))
+        '(sandbox-start sandbox-capabilities)))
+
+(define (sandbox-policy-ready?)
+  (need "eutopia-sandbox-policy" sandbox-policy
+        '(sandbox-policy-resolve sandbox-path-inside? sandbox-policy-mode-of sandbox-mode-set!)))
 
 ;; contract §Membership: the five rows of the table. The root is a real directory, because
 ;; the test is about canonical forms and a path that does not exist has none.
@@ -204,28 +215,83 @@
     d))
 
 (check-that "membership is decided on the canonical form: a sibling sharing a prefix is outside"
-  (if (confinement-ready?)
-      (let ((inside? (module-ref confinement 'sandbox-path-inside?)))
+  (if (sandbox-policy-ready?)
+      (let ((inside? (module-ref sandbox-policy 'sandbox-path-inside?)))
         (and (inside? (string-append workspace-root "/src/main.scm") workspace-root)
              (inside? workspace-root workspace-root)
              (not (inside? (string-append workspace-root "-old/file") workspace-root))
              (not (inside? (string-append workspace-root "/../secrets") workspace-root))))
       #f))
 
-;; contract §What a resolution contains: "The default is workspace-write, none, isolated."
-(check-that "a resolution with no override is workspace-write, no network, isolated processes"
-  (if (confinement-ready?)
-      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
+;; contract §What a resolution contains: "The default is workspace-write, host, isolated."
+(check-that "a resolution with no override is workspace-write, host, isolated processes"
+  (if (sandbox-policy-ready?)
+      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
              (p (resolve (session 'test-session) (workspace workspace-root))))
-        (and (eq? (ref p 'network) 'none)
+        (and (eq? (ref p 'mode) 'workspace-write)
+             (eq? (ref p 'network) 'host)
              (eq? (ref p 'process) 'isolated)))
+      #f))
+
+;; contract §What a resolution contains: a deployment that wants no network says so.
+(check-that "a resolution can ask for no network"
+  (if (sandbox-policy-ready?)
+      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+             (p (resolve (session 'test-session) (workspace workspace-root) (list 'network 'none))))
+        (eq? (ref p 'network) 'none))
+      #f))
+
+;; confinement.md §Modes: read-only grants no writable path; danger-full-access is no
+;; confinement at all.
+(check-that "read-only grants no writable path and danger-full-access is unconfined"
+  (if (sandbox-policy-ready?)
+      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+             (ro (resolve (session 'test-session) (workspace workspace-root)
+                          (mode 'read-only)))
+             (danger (resolve (session 'test-session) (workspace workspace-root)
+                              (mode 'danger-full-access))))
+        (and (eq? (ref ro 'mode) 'read-only)
+             (null? (ref (ref ro 'filesystem) 'writable))
+             (eq? (ref danger 'process) 'shared)))
+      #f))
+
+;; confinement.md §Modes: a typo in the mode is refused rather than treated as the default.
+(check-that "an unknown mode is refused, not silently treated as the default"
+  (if (sandbox-policy-ready?)
+      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+             (outcome (catch #t
+                        (lambda ()
+                          (resolve (session 'test-session) (workspace workspace-root)
+                                   (mode 'workspace-write-all)))
+                        (lambda (key . args) (cons key args)))))
+        (and (pair? outcome) (eq? (car outcome) 'policy-invalid-mode)))
+      #f))
+
+;; confinement.md §The session carries its mode: the switch is a log-only entry, the last one
+;; wins, and a session without one runs under the default.
+(check-that "a session's mode switch is the last entry it carries, and survives a reload"
+  (if (sandbox-policy-ready?)
+      (let* ((mode-of (module-ref sandbox-policy 'sandbox-policy-mode-of))
+             (set-mode! (module-ref sandbox-policy 'sandbox-mode-set!))
+             (open (module-ref (resolve-module '(eutopia session)) 'session-open))
+             (rec (open (id "mode-test") (producer 'user))))
+        (and (eq? (mode-of rec 'workspace-write) 'workspace-write)
+             (eq? (set-mode! rec 'read-only) 'read-only)
+             (eq? (mode-of rec 'workspace-write) 'read-only)
+             (eq? (set-mode! rec 'danger-full-access) 'danger-full-access)
+             (eq? (mode-of rec 'workspace-write) 'danger-full-access)
+             ;; the entry is log-only: a mode switch is not a message the model reads.
+             (let ((session-mod (resolve-module '(eutopia session))))
+               (eq? ((module-ref session-mod 'entry-kind-of)
+                     (car (reverse ((module-ref session-mod 'record-entries-of) rec))))
+                    'sandbox-mode))))
       #f))
 
 ;; contract §What a resolution contains: "Unresolved is not a fallback ... the answer is an
 ;; error, not the default."
 (check-that "a policy that cannot be resolved is an error, not the default"
-  (if (confinement-ready?)
-      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
+  (if (sandbox-policy-ready?)
+      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
              (outcome (catch #t
                         (lambda () (resolve (session 'no-such-session) (workspace "/nope")))
                         (lambda (key . args) (cons key args)))))

@@ -26,6 +26,7 @@
 
 (use-modules (eutopia subprocess))
 (use-modules (eutopia confinement))
+(use-modules (eutopia sandbox-policy))
 (use-modules (eutopia permission))
 
 (define root (string-append (or (getenv "TMPDIR") "/tmp") "/eutopia-integration-ws"))
@@ -33,8 +34,10 @@
 
 (define (workspace-policy)
   "The layer's own resolution, not a hand-written one: the point of the integration suite is
-   that the components act together, so the policy comes from the component that resolves it."
-  (sandbox-policy-resolve (session 'integration) (workspace root)))
+   that the components act together, so the policy comes from the component that resolves it.
+   Network is asked for as `none` here: the default is `host`, and this suite proves the
+   network namespace is real."
+  (sandbox-policy-resolve (session 'integration) (workspace root) (list 'network 'none)))
 
 ;; permission.md: "A refused operation produces no process, rather than a process that
 ;; inherits part of an environment and is then told no."
