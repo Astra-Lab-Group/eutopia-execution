@@ -402,10 +402,28 @@
     (module-for-each (lambda (sym var) (set! out (cons sym out))) iface)
     out))
 
+;; assembly.md §What a component is: the effect body is named after the component, so
+;; `eutopia-sandbox` is `sandbox-effect-body` even though its module is `(eutopia confinement)`.
+(define (component-local name)
+  (let* ((parts (string-split (symbol->string name) #\-))
+         (local (if (and (pair? parts) (string=? (car parts) "eutopia"))
+                    (cdr parts)
+                    parts)))
+    (string-join local "-")))
+
+(define (component-body-name name)
+  (string->symbol (string-append (component-local name) "-effect-body")))
+
 (define (component-contract-holds? module)
-  (let ((iface (module-export-list module)))
+  (let* ((iface (module-export-list module))
+         (provides (let ((v (module-variable (resolve-interface module) 'component-provides)))
+                     (and v (variable-bound? v) ((variable-ref v))))))
     (and (if (memq 'component-provides iface) #t #f)
-         (if (memq 'component-version iface) #t #f))))
+         (if (memq 'component-version iface) #t #f)
+         (and (list? provides)
+              (pair? provides)
+              (every (lambda (name) (if (memq (component-body-name name) iface) #t #f))
+                     provides)))))
 
 (check-that "eutopia-subprocess exports the component contract"
   (component-contract-holds? '(eutopia subprocess)))

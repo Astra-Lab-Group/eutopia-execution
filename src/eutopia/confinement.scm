@@ -23,7 +23,7 @@
   #:use-module (rnrs bytevectors)
   #:export (
             component-provides component-version
-            confinement-effect-body confinement-service
+            sandbox-effect-body sandbox-service
             sandbox-policy-resolve
             sandbox-start
             sandbox-capabilities
@@ -332,7 +332,7 @@
 (define (component-provides) '(eutopia-sandbox))
 (define (component-version) "0.1.0")
 
-(define (confinement-service)
+(define (sandbox-service)
   "What a consumer of this component may call."
   (list 'service
         (cons 'policy-resolve sandbox-policy-resolve)
@@ -341,7 +341,7 @@
         (cons 'inside? sandbox-path-inside?)
         (cons 'wait sandbox-wait)))
 
-(define (confinement-effect-body ctx config)
+(define (sandbox-effect-body ctx config)
   "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
-  (ctx-provide ctx 'eutopia-sandbox (confinement-service)))
+  (ctx-provide ctx 'eutopia-sandbox (sandbox-service)))
 
