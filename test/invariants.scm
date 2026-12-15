@@ -434,6 +434,9 @@
 (check-that "eutopia-permission exports the component contract"
   (component-contract-holds? '(eutopia permission)))
 
+(check-that "eutopia-jobs exports the component contract"
+  (component-contract-holds? '(eutopia jobs)))
+
 ;; isolation.md §Platform differences: "the profile generator is asserted while enforcement is
 ;; not". These are the generators for the two hosts this machine is not.
 (define *test-policy*
