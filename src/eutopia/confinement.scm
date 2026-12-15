@@ -462,6 +462,17 @@
   (let ((p (and (list? config) (assq key config))))
     (and p (cadr p))))
 
+(define (workspace-of-session workspace-svc session)
+  "The workspace root SESSION is bound to, or #f. A session's binding is the root it operates
+   in; `eutopia-workspace` is where that binding is recorded, so the root is asked for rather
+   than repeated in every tool's config."
+  (and workspace-svc session
+       (let ((answer (catch #t
+                       (lambda () ((service-ref workspace-svc 'of) (list 'session session)))
+                       (lambda (key . args) #f))))
+         (and (pair? answer)
+              (let ((p (assq 'path (cdr answer)))) (and p (cadr p)))))))
+
 (define (sandbox-service config)
   "What a consumer of this component may call.
 
@@ -474,7 +485,9 @@
           (cons 'resolve
                 (lambda args
                   (let* ((sess (field args 'session))
-                         (ws (or (field args 'workspace) default-workspace))
+                         (ws (or (field args 'workspace)
+                                 (workspace-of-session (field args 'workspace-service) sess)
+                                 default-workspace))
                          (requested (field args 'mode)))
                     (sandbox-policy-resolve
                      (list 'session sess)
