@@ -4,13 +4,14 @@ English | [中文](confinement.zh.md)
 
 The constraints a process runs under, and the one place their combination is resolved.
 
-`eutopia-sandbox` and `eutopia-sandbox-policy` are two components. Their shape — the four
-exports, the service read by key, state owned by the instance — is the component contract in
-the core repository, under Assembly, §What a component is.
+`eutopia-sandbox` is one component. Its shape — the four exports, the service read by key,
+state owned by the instance — is the component contract in the core repository, under
+Assembly, §What a component is.
 
-## The services
+## The service
 
-**`eutopia-sandbox-policy` publishes the key `eutopia-sandbox-policy`.**
+**The component publishes the key `eutopia-sandbox`.** One key holds both halves: what a
+session in a workspace may reach, and what a process runs under.
 
 | Operation | Answers |
 |:--|:--|
@@ -21,39 +22,40 @@ the core repository, under Assembly, §What a component is.
 | `mode?` | Whether a value is one of the three modes |
 | `modes` | The three modes this release knows |
 | `default-mode` | The mode a session without a switch runs under |
-
-**`eutopia-sandbox` publishes the key `eutopia-sandbox`.**
-
-| Operation | Answers |
-|:--|:--|
 | `start` | Starts a process under a resolved policy |
 | `capabilities` | The constraint classes this backend declares |
 | `wait` | Blocks until the confined process exits |
 
 **The backend is chosen when the composition loads; a policy asking for a class no backend declares fails to resolve.**
 
+**Why one component and not two.** A split into `eutopia-sandbox-policy` (resolve) and
+`eutopia-sandbox` (establish) was considered and deferred: today the only consumer of a
+resolution is the enforcement itself, so a second component would be a split nothing needs.
+It becomes real when the file tools and the loop also read one policy; the component is then
+renamed for what it serves.
+
 ## Scope
 
-This document fixes `eutopia-sandbox` and `eutopia-sandbox-policy`: the classes of
-constraint, what a policy resolution produces, and which component enforces which part. It
-does not define the byte format of a policy file — that is the instance document — and it
-does not state what an agent may do, which is in [Permission](permission.md).
+This document fixes `eutopia-sandbox`: the classes of constraint, what a policy resolution
+produces, and what the component establishes. It does not define the byte format of a policy
+file — that is the instance document — and it does not state what an agent may do, which is
+in [Permission](permission.md).
 
-## Two components, one answer
+## One answer, read twice
 
-| Component | Owns | Does not own |
-|:--|:--|:--|
-| `eutopia-sandbox-policy` | Resolving what applies to one session in one workspace | Installing a constraint |
-| `eutopia-sandbox` | Establishing constraints on a process that is about to start | Deciding what the constraints should be |
-
-**The split exists because several enforcers read one answer.** A file tool writing a path, a
-terminal running a command, and a program-to-tool executor all need to know what "outside the
-workspace" means, and they must not each derive it. They read the same resolved policy and
-enforce it in their own dialect.
+The same component both resolves a policy and establishes it, and the two halves stay
+separate in the code: a resolution names no process, and a start takes a policy it did not
+derive. **One resolution serves every enforcer**: a file tool writing a path, a terminal
+running a command, and a program-to-tool executor all read the same resolved policy and
+enforce it in their own dialect; none of them derives it again.
 
 **A policy is not a constant.** The same tool receives a different answer in a development
 instance and a production one, and a session may widen it for the duration of one task. All
-of that is resolution, and resolution is one component.
+of that is resolution.
+
+**Today the enforcement is the only consumer of the resolution.** The file tools and the loop
+do not read a policy yet; when they do, the resolution becomes a component of its own, named
+for what it then serves.
 
 ## Four classes
 

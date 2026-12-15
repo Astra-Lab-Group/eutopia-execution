@@ -8,7 +8,6 @@
 |:--|:--|
 | `eutopia-subprocess` | [进程](process.zh.md) |
 | `eutopia-sandbox` | [约束](confinement.zh.md) |
-| `eutopia-sandbox-policy` | [约束](confinement.zh.md) |
 | `eutopia-permission` | [权限](permission.zh.md) |
 | `eutopia-approval` | [审批](approval.zh.md) |
 | `eutopia-jobs` | [后台工作](jobs.zh.md) |

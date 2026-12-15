@@ -4,17 +4,17 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Confinement
-  en: 4b8740b6e6cbb002
-  zh: c178f0c17e066653
-/2/2:  # Confinement › The services
-  en: eac9b98047d6e6c3
-  zh: 0914e14d97c2e94f
+  en: 84f2cf160d3a26ca
+  zh: 8177fb561a5be08a
+/2/2:  # Confinement › The service
+  en: 6df871becbff7ade
+  zh: 6a5168d07c3f8073
 /3/3:  # Confinement › Scope
-  en: 3aae33f9d34ce00e
-  zh: dcdb5cddff5759fc
-/4/4:  # Confinement › Two components, one answer
-  en: d3af0f7760dfe6ea
-  zh: 314d3724dce22002
+  en: d6d7707b87bf2f79
+  zh: 1da3f2a5bc5fe0c0
+/4/4:  # Confinement › One answer, read twice
+  en: ce4162ef92385504
+  zh: 1117cd161d63ca75
 /5/5:  # Confinement › Four classes
   en: b39284337f836ff5
   zh: dfd9031c5b7d867b

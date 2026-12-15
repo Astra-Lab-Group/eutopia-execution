@@ -12,7 +12,6 @@
 |:--|:--|
 | `eutopia-subprocess` | 以程序与其参数启动，并拥有它的生命周期 |
 | `eutopia-sandbox` | 建立一个进程运行于其下的约束 |
-| `eutopia-sandbox-policy` | 解析这个会话、在这个工作区里被允许触达什么 |
 | `eutopia-permission` | 在一个操作开始之前判定它是否被允许 |
 | `eutopia-approval` | 在有后果的操作之前询问人 |
 | `eutopia-jobs` | 后台工作：提交、查询、取消、收集 |

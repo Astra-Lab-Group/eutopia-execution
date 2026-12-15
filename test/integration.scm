@@ -26,7 +26,6 @@
 
 (use-modules (eutopia subprocess))
 (use-modules (eutopia confinement))
-(use-modules (eutopia sandbox-policy))
 (use-modules (eutopia permission))
 
 (define root (string-append (or (getenv "TMPDIR") "/tmp") "/eutopia-integration-ws"))

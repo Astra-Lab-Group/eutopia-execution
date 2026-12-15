@@ -1,10 +1,10 @@
 # Why a start is three decisions
 
 Three components stand between a tool that wants something and the operating system doing it:
-`eutopia-permission` answers whether the operation may happen at all, `eutopia-sandbox-policy`
-resolves what a process in this workspace may reach, and `eutopia-subprocess` starts it. A
-reader meeting these for the first time asks why the first two are not one component, and why
-either is not a flag on the third.
+`eutopia-permission` answers whether the operation may happen at all, `eutopia-sandbox`
+resolves and establishes what a process in this workspace may reach, and `eutopia-subprocess`
+starts it. A reader meeting these for the first time asks why the first two are not one
+component, and why either is not a flag on the third.
 
 ## They are asked at different times, and answer different questions
 
@@ -13,8 +13,7 @@ A refusal and a constraint are not two strengths of one check:
 | Component | Moment | Answer |
 |:--|:--|:--|
 | `eutopia-permission` | before anything exists | "may this operation happen" |
-| `eutopia-sandbox-policy` | before anything exists | "what may a process here reach" |
-| `eutopia-sandbox` | at the start | the namespace and cgroup a process is put in |
+| `eutopia-sandbox` | before anything exists, and at the start | "what may a process here reach", and the namespace a process is put in |
 | `eutopia-subprocess` | the start itself | the running process |
 
 A permission decision is a statement about a proposal: nothing is created, and the answer is a
@@ -27,15 +26,15 @@ confining, or confine before it had decided. The ordering is what makes the two 
 
 ## One answer, read twice
 
-The decision and the enforcement read the *same resolved policy*. That is the reason
-`eutopia-sandbox-policy` is a component rather than a field of `eutopia-sandbox`: a file tool
-writing a path, a terminal running a command, and a program-to-tool executor all need to know
-what "outside the workspace" means, and if each derived it they would eventually disagree.
+The decision and the enforcement read the *same resolved policy*. A file tool writing a path,
+a terminal running a command, and a program-to-tool executor all need to know what "outside
+the workspace" means, and if each derived it they would eventually disagree.
 
-The alternative — enriching `sandbox`'s configuration with the policy — fails because the
-policy is not one number. It is a working directory, a set of readable paths, a network mode,
-a process mode and a resource limit set, resolved per session; every enforcer would have to
-grow its own resolver to read it.
+The resolution lives inside `eutopia-sandbox` for now, because the enforcement is its only
+consumer; it is not a field of the configuration, because the policy is not one number. It is
+a working directory, a set of readable paths, a network mode, a process mode and a resource
+limit set, resolved per session. When a second enforcer reads it, the resolution becomes a
+component of its own, named for what it then serves.
 
 ## Credentials are not here
 

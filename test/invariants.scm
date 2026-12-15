@@ -83,7 +83,6 @@
 
 (define subprocess (resolve-module '(eutopia subprocess) #:ensure #f))
 (define confinement (resolve-module '(eutopia confinement) #:ensure #f))
-(define sandbox-policy (resolve-module '(eutopia sandbox-policy) #:ensure #f))
 (define permission (resolve-module '(eutopia permission) #:ensure #f))
 (define approval (resolve-module '(eutopia approval) #:ensure #f))
 (define jobs (resolve-module '(eutopia jobs) #:ensure #f))
@@ -203,7 +202,7 @@
         '(sandbox-start sandbox-capabilities)))
 
 (define (sandbox-policy-ready?)
-  (need "eutopia-sandbox-policy" sandbox-policy
+  (need "eutopia-sandbox-policy" confinement
         '(sandbox-policy-resolve sandbox-path-inside? sandbox-policy-mode-of sandbox-mode-set!)))
 
 ;; contract §Membership: the five rows of the table. The root is a real directory, because
@@ -216,7 +215,7 @@
 
 (check-that "membership is decided on the canonical form: a sibling sharing a prefix is outside"
   (if (sandbox-policy-ready?)
-      (let ((inside? (module-ref sandbox-policy 'sandbox-path-inside?)))
+      (let ((inside? (module-ref confinement 'sandbox-path-inside?)))
         (and (inside? (string-append workspace-root "/src/main.scm") workspace-root)
              (inside? workspace-root workspace-root)
              (not (inside? (string-append workspace-root "-old/file") workspace-root))
@@ -226,7 +225,7 @@
 ;; contract §What a resolution contains: "The default is workspace-write, host, isolated."
 (check-that "a resolution with no override is workspace-write, host, isolated processes"
   (if (sandbox-policy-ready?)
-      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
              (p (resolve (session 'test-session) (workspace workspace-root))))
         (and (eq? (ref p 'mode) 'workspace-write)
              (eq? (ref p 'network) 'host)
@@ -236,7 +235,7 @@
 ;; contract §What a resolution contains: a deployment that wants no network says so.
 (check-that "a resolution can ask for no network"
   (if (sandbox-policy-ready?)
-      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
              (p (resolve (session 'test-session) (workspace workspace-root) (list 'network 'none))))
         (eq? (ref p 'network) 'none))
       #f))
@@ -245,7 +244,7 @@
 ;; confinement at all.
 (check-that "read-only grants no writable path and danger-full-access is unconfined"
   (if (sandbox-policy-ready?)
-      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
              (ro (resolve (session 'test-session) (workspace workspace-root)
                           (mode 'read-only)))
              (danger (resolve (session 'test-session) (workspace workspace-root)
@@ -258,7 +257,7 @@
 ;; confinement.md §Modes: a typo in the mode is refused rather than treated as the default.
 (check-that "an unknown mode is refused, not silently treated as the default"
   (if (sandbox-policy-ready?)
-      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
              (outcome (catch #t
                         (lambda ()
                           (resolve (session 'test-session) (workspace workspace-root)
@@ -271,8 +270,8 @@
 ;; wins, and a session without one runs under the default.
 (check-that "a session's mode switch is the last entry it carries, and survives a reload"
   (if (sandbox-policy-ready?)
-      (let* ((mode-of (module-ref sandbox-policy 'sandbox-policy-mode-of))
-             (set-mode! (module-ref sandbox-policy 'sandbox-mode-set!))
+      (let* ((mode-of (module-ref confinement 'sandbox-policy-mode-of))
+             (set-mode! (module-ref confinement 'sandbox-mode-set!))
              (open (module-ref (resolve-module '(eutopia session)) 'session-open))
              (rec (open (id "mode-test") (producer 'user))))
         (and (eq? (mode-of rec 'workspace-write) 'workspace-write)
@@ -291,7 +290,7 @@
 ;; error, not the default."
 (check-that "a policy that cannot be resolved is an error, not the default"
   (if (sandbox-policy-ready?)
-      (let* ((resolve (module-ref sandbox-policy 'sandbox-policy-resolve))
+      (let* ((resolve (module-ref confinement 'sandbox-policy-resolve))
              (outcome (catch #t
                         (lambda () (resolve (session 'no-such-session) (workspace "/nope")))
                         (lambda (key . args) (cons key args)))))

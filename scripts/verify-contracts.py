@@ -24,7 +24,6 @@ DOCS = ROOT / "docs"
 COMPONENTS = {
     "eutopia-subprocess": "process",
     "eutopia-sandbox": "confinement",
-    "eutopia-sandbox-policy": "confinement",
     "eutopia-permission": "permission",
     "eutopia-approval": "approval",
     "eutopia-jobs": "jobs",
