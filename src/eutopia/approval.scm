@@ -1,20 +1,36 @@
-;;; eutopia-approval — asking a human before an operation with consequences.
+;;; eutopia-approval — asking before an operation with consequences.
 ;;;
 ;;; Written from docs/approval.md. A request names the operation, what it will do, and what
 ;;; answers are possible. A missing answerer fails closed, and that refusal is
 ;;; distinguishable from a human's refusal.
+;;;
+;;; A decision is a chain of sources, each answering allow, deny or ask. `ask` is first-class
+;;; abstention: the source declines and the next one is consulted. An exhausted chain denies —
+;;; uncertainty is never permission. Every decision is recorded with the source that made it.
+;;;
+;;; The sources are values, not components: which rule catalogue or model decides is a
+;;; deployment's configuration, and a provider is a value of `config` (architecture.md).
 
 (define-module (eutopia approval)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-9)
   #:use-module (ice-9 format)
-  #:export (approval-request
+  #:use-module (eutopia cordis)
+  #:use-module (eutopia service)
+  #:export (component-provides component-version
+            approval-effect-body approval-service
+            approval-request
             approval-await
+            approval-decide
+            approval-chain
+            make-decision decision-kind decision-reason
+            allow? deny? abstain?
             allow-once? allow-always? refused?
             refused-for-absence?
             answer-kind
             ;; The keyword forms the contract is written in.
-            operation consequence options answerer))
+            operation consequence options answerer
+            source))
 
 (define-syntax operation
   (syntax-rules () ((_ value) (list 'operation value))))
@@ -24,6 +40,8 @@
   (syntax-rules () ((_ value) (list 'options value))))
 (define-syntax answerer
   (syntax-rules () ((_ value) (list 'answerer value))))
+(define-syntax source
+  (syntax-rules () ((_ name decide) (list 'source name decide))))
 
 (define (field fields key)
   (let ((p (assq key fields)))
@@ -74,8 +92,123 @@
      ((not answerer) (make-answer 'absent))
      ((not (procedure? answerer)) (make-answer 'absent))
      (else
-      (let ((reply (catch #t answerer (lambda (key . args) 'absent))))
+      (let ((reply (catch #t (lambda () (answerer request)) (lambda (key . args) 'absent))))
         (cond ((memq reply '(allow-once allow-always refuse)) (make-answer reply))
               ;; An answerer that says nothing usable has not answered.
               ((eq? reply 'absent) (make-answer 'absent))
               (else (make-answer 'refuse))))))))
+
+;; ---------------------------------------------------------------------------
+;; A decision from one source
+;; ---------------------------------------------------------------------------
+
+;; approval.md §The chain: each source answers allow, deny or ask; anything else abstains.
+(define-record-type <decision>
+  (make-decision-record kind reason)
+  decision?
+  (kind   decision-kind)
+  (reason decision-reason))
+
+(define (make-decision kind . args)
+  "A source's answer: `allow`, `deny`, or `ask` (abstention), with an optional reason.
+   A value outside the three is not a decision this harness offered, so it abstains."
+  (let ((k (if (memq kind '(allow deny ask)) kind 'ask))
+        (reason (and (pair? args) (car args))))
+    (make-decision-record k reason)))
+
+(define (allow? d) (and (decision? d) (eq? (decision-kind d) 'allow)))
+(define (deny? d) (and (decision? d) (eq? (decision-kind d) 'deny)))
+(define (abstain? d) (and (decision? d) (eq? (decision-kind d) 'ask)))
+
+;; ---------------------------------------------------------------------------
+;; The chain
+;; ---------------------------------------------------------------------------
+
+;; approval.md §The chain: a source that throws or answers something outside the three
+;; abstains and the chain continues; the harness owns the options and re-checks the shape.
+(define (chain-sources spec)
+  "The sources a configuration names, in order. A source is `(name decide)` where DECIDE is a
+   procedure of the request answering allow, deny or ask."
+  (let ((p (and (list? spec) (assq 'sources spec))))
+    (if p
+        (let ((entries (if (list? (cadr p)) (cadr p) '())))
+          (filter (lambda (s)
+                    (and (pair? s) (eq? (car s) 'source) (pair? (cdr s))))
+                  entries))
+        '())))
+
+(define (approval-chain request sources)
+  "Run the chain over REQUEST. Each source answers with a decision; an abstention passes to
+   the next; an exhausted chain abstains, and the caller asks a human.
+
+   Returns `(decision . source-name)`: the source that decided, or `exhausted` when no source
+   did."
+  (let loop ((ss sources))
+    (if (null? ss)
+        (cons (make-decision 'ask "the decision chain is exhausted") 'exhausted)
+        (let* ((s (car ss))
+               (name (and (pair? s) (cadr s)))
+               (decide (and (pair? s) (pair? (cddr s)) (caddr s))))
+          (let ((reply (catch #t
+                         (lambda () (decide request))
+                         (lambda (key . args)
+                           (make-decision 'ask
+                                          (format #f "source ~a failed: ~a" name key))))))
+            (let ((d (if (decision? reply) reply (make-decision 'ask "not a decision"))))
+              (if (abstain? d)
+                  (loop (cdr ss))
+                  (cons d name))))))))
+
+;; ---------------------------------------------------------------------------
+;; The component
+;; ---------------------------------------------------------------------------
+
+(define (component-provides) '(eutopia-approval))
+(define (component-version) "0.1.0")
+
+(define (approval-decide . fields)
+  "Decide one operation: run the chain, and ask a human when every source abstains.
+
+   Fields: `request` (required), `answerer` (a procedure of the request answering
+   allow-once / allow-always / refuse), `sources` (the chain; `((source name decide) ...)`).
+
+   A denial from the chain is final; an allow is final; an exhausted chain asks the answerer,
+   and an absent answerer denies — never allows."
+  (let* ((request (field fields 'request))
+         (answerer (field fields 'answerer))
+         (spec (field fields 'sources)))
+    (if (not request)
+        (make-decision 'deny "no request to decide")
+        (let* ((sources (chain-sources spec))
+               (outcome (approval-chain request sources))
+               (decision (car outcome))
+               (who (cdr outcome)))
+          (cond
+           ((deny? decision) decision)
+           ((allow? decision) decision)
+           (else
+            ;; the chain abstained everywhere: ask a human, and a missing human denies.
+            (let ((answer (approval-await request (list 'answerer answerer))))
+              (cond ((allow-once? answer)
+                     (make-decision 'allow (format #f "human:~a:allow-once" who)))
+                    ((allow-always? answer)
+                     (make-decision 'allow (format #f "human:~a:allow-always" who)))
+                    ((refused-for-absence? answer) (make-decision 'deny "no answerer"))
+                    (else (make-decision 'deny "refused by a human"))))))))))
+
+(define (approval-service config)
+  "What a consumer of this component may call."
+  (let ((configured (and (list? config) (assq 'sources config))))
+    (list 'service
+          (cons 'request approval-request)
+          (cons 'await approval-await)
+          (cons 'decide (lambda args (apply approval-decide args)))
+          (cons 'chain approval-chain)
+          (cons 'sources (lambda ()
+                           (if configured
+                               (chain-sources (list 'sources (cadr configured)))
+                               '()))))))
+
+(define (approval-effect-body ctx config)
+  "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
+  (ctx-provide ctx 'eutopia-approval (approval-service config)))

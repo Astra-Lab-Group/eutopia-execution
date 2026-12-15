@@ -65,6 +65,12 @@
   (syntax-rules () ((_ value) (list 'policy value))))
 (define-syntax mode
   (syntax-rules () ((_ value) (list 'mode value))))
+(define-syntax source
+  (syntax-rules () ((_ name decide) (list 'source name decide))))
+(define-syntax request
+  (syntax-rules () ((_ value) (list 'request value))))
+(define-syntax sources
+  (syntax-rules () ((_ value) (list 'sources value))))
 (define-syntax id
   (syntax-rules () ((_ value) (list 'id value))))
 (define-syntax producer
@@ -406,6 +412,63 @@
                          (options '(allow-once allow-always refuse))))
              (answer (await r (answerer #f))))
         (and (refused? answer) (missing? answer)))
+      #f))
+
+;;; approval.md §The chain: allow, deny, ask; an abstention passes to the next source; an
+;;; exhausted chain denies; the harness never invents an outcome.
+(check-that "a source's allow settles the chain, and an abstention passes to the next source"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (chain (module-ref approval 'approval-chain))
+             (make-decision (module-ref approval 'make-decision))
+             (allow? (module-ref approval 'allow?))
+             (deny? (module-ref approval 'deny?))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (sources (list (list 'source 'rules (lambda (req) (make-decision 'ask "not mine")))
+                            (list 'source 'llm (lambda (req) (make-decision 'allow "safe")))))
+             (outcome (chain r sources)))
+        (and (allow? (car outcome))
+             (eq? (cdr outcome) 'llm)))
+      #f))
+
+;; approval.md §The chain: "an exhausted chain denies — uncertainty is never permission."
+(check-that "a source that throws abstains and an exhausted chain asks a human"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (chain (module-ref approval 'approval-chain))
+             (abstain? (module-ref approval 'abstain?))
+             (deny? (module-ref approval 'deny?))
+             (make-decision (module-ref approval 'make-decision))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (flaky (list 'source 'rules (lambda (req) (error "boom"))))
+             (outcome (chain r (list flaky))))
+        ;; the thrower abstains; the exhausted chain abstains so the caller can ask a human,
+        ;; and a caller with no answerer gets a denial from approval-decide.
+        (and (abstain? (car outcome))
+             (eq? (cdr outcome) 'exhausted)
+             (deny? ((module-ref approval 'approval-decide)
+                     (list 'request r) (list 'sources (list flaky))))))
+      #f))
+
+;; approval.md §An approval is a request, not a question: a decision from a source does not
+;; run anything; an allow-once from a human settles one operation.
+(check-that "a human answers a chain that abstained, and no answerer denies"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (decide (module-ref approval 'approval-decide))
+             (make-decision (module-ref approval 'make-decision))
+             (allow? (module-ref approval 'allow?))
+             (deny? (module-ref approval 'deny?))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (abstain (list 'source 'rules (lambda (req) (make-decision 'ask "not mine")))))
+        (and (allow? (decide (list 'request r)
+                             (list 'answerer (lambda (req) 'allow-once))
+                             (list 'sources (list abstain))))
+             (deny? (decide (list 'request r)
+                            (list 'sources (list abstain))))
+             (deny? (decide (list 'request r)
+                            (list 'answerer (lambda (req) 'refuse))
+                            (list 'sources (list abstain))))))
       #f))
 
 ;;; ===========================================================================

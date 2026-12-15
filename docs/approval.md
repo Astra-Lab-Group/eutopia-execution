@@ -35,6 +35,29 @@ they cannot see. A request that says what the command will do is one a human can
 tool, and has no notion of permission. Approval is about whether to proceed; conflating the
 two produces a component that cannot refuse.
 
+## The chain
+
+**A decision is a chain of sources, each answering `allow`, `deny` or `ask`.**
+
+| Answer | Effect |
+|:--|:--|
+| `allow` | This source permits the operation; the chain stops |
+| `deny` | This source refuses it; the chain stops |
+| `ask` | Abstention: the source declines to decide and the next source is consulted |
+
+**`ask` is first-class abstention, never an error and never an implicit allow.** A source
+that throws, times out, or answers anything outside the three abstains.
+
+**An exhausted chain asks the answerer; with no answerer it denies.** "Uncertainty is never
+permission": the chain falls back to the human when it has one, and to a refusal when it does
+not.
+
+**A source is a value, not a component.** Which rule catalogue or model decides is the
+deployment's configuration; a provider is a value of `config`.
+
+**The harness owns the options and re-checks every answer's shape.** A model cannot invent a
+decision the harness did not offer.
+
 ## What an answer means
 
 | Answer | Effect |
