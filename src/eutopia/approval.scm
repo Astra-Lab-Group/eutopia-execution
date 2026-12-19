@@ -26,6 +26,7 @@
             make-decision decision-kind decision-reason
             allow? deny? abstain?
             allow-once? allow-always? refused?
+            make-grants grant! granted? grants-of revoke! revoke-all!
             refused-for-absence?
             answer-kind
             ;; The keyword forms the contract is written in.
@@ -170,44 +171,106 @@
   "Decide one operation: run the chain, and ask a human when every source abstains.
 
    Fields: `request` (required), `answerer` (a procedure of the request answering
-   allow-once / allow-always / refuse), `sources` (the chain; `((source name decide) ...)`).
+   allow-once / allow-always / refuse), `sources` (the chain; `((source name decide) ...)`),
+   `grants` (the grant table; an allow-always answer is recorded there and an operation
+   already granted there is allowed without asking), `session` (what a grant is scoped to).
 
    A denial from the chain is final; an allow is final; an exhausted chain asks the answerer,
    and an absent answerer denies — never allows."
   (let* ((request (field fields 'request))
          (answerer (field fields 'answerer))
-         (spec (field fields 'sources)))
+         (spec (field fields 'sources))
+         (grants (field fields 'grants))
+         (session (field fields 'session))
+         (op (and (pair? request) (let ((p (assq 'operation request)))
+                                    (and p (cdr p))))))
     (if (not request)
         (make-decision 'deny "no request to decide")
-        (let* ((sources (chain-sources spec))
-               (outcome (approval-chain request sources))
-               (decision (car outcome))
-               (who (cdr outcome)))
-          (cond
-           ((deny? decision) decision)
-           ((allow? decision) decision)
-           (else
-            ;; the chain abstained everywhere: ask a human, and a missing human denies.
-            (let ((answer (approval-await request (list 'answerer answerer))))
-              (cond ((allow-once? answer)
-                     (make-decision 'allow (format #f "human:~a:allow-once" who)))
-                    ((allow-always? answer)
-                     (make-decision 'allow (format #f "human:~a:allow-always" who)))
-                    ((refused-for-absence? answer) (make-decision 'deny "no answerer"))
-                    (else (make-decision 'deny "refused by a human"))))))))))
+        (if (and grants op (granted? grants session op))
+            (make-decision 'allow (format #f "granted:~a" op))
+            (let* ((sources (chain-sources spec))
+                   (outcome (approval-chain request sources))
+                   (decision (car outcome))
+                   (who (cdr outcome)))
+              (cond
+               ((deny? decision) decision)
+               ((allow? decision) decision)
+               (else
+                ;; the chain abstained everywhere: ask a human, and a missing human denies.
+                (let ((answer (approval-await request (list 'answerer answerer))))
+                  (cond ((allow-once? answer)
+                         (make-decision 'allow (format #f "human:~a:allow-once" who)))
+                        ((allow-always? answer)
+                         (when (and grants op) (grant! grants session op))
+                         (make-decision 'allow (format #f "human:~a:allow-always" who)))
+                        ((refused-for-absence? answer) (make-decision 'deny "no answerer"))
+                        (else (make-decision 'deny "refused by a human")))))))))))
+
+;; ---------------------------------------------------------------------------
+;; Grants: allow-always, recorded and revocable
+;; ---------------------------------------------------------------------------
+;;
+;; approval.md §What an answer means: "`allow-always` is recorded where the deployment can
+;; find it. A grant nobody can list is a grant nobody can revoke, and a permission that only
+;; accumulates is a permission that decays."
+;;
+;; A grant is scoped to the operation class (never to everything) and to the session unless
+;; the deployment says otherwise. This table lives with the service, so two approvals loads
+;; do not share grants.
+
+(define (make-grants)
+  "A grant table: (session . operation) pairs."
+  (make-hash-table))
+
+(define (grant-key session op) (cons session op))
+
+(define (grant! grants session op)
+  "Record that OPERATION is granted for SESSION without asking again."
+  (hash-set! grants (grant-key session op) #t)
+  #t)
+
+(define (granted? grants session op)
+  (and (hash-ref grants (grant-key session op)) #t))
+
+(define (grants-of grants)
+  "The grants this deployment holds, as (session operation) pairs a human can list."
+  (map car (hash-map->list (lambda (k v) (cons k v)) grants)))
+
+(define (revoke! grants session op)
+  "Drop one grant: the operation asks again next time."
+  (hash-remove! grants (grant-key session op))
+  #t)
+
+(define (revoke-all! grants)
+  "Drop every grant."
+  (hash-clear! grants)
+  #t)
 
 (define (approval-service config)
   "What a consumer of this component may call."
-  (let ((configured (and (list? config) (assq 'sources config))))
+  (let ((configured (and (list? config) (assq 'sources config)))
+        (grants (make-grants)))
     (list 'service
           (cons 'request approval-request)
           (cons 'await approval-await)
-          (cons 'decide (lambda args (apply approval-decide args)))
+          ;; decide takes the same variadic fields approval-decide does. A caller that does
+          ;; not name grants gets this service's table, so an allow-always answered once is
+          ;; remembered and an operation it covers runs without asking again.
+          (cons 'decide (lambda args
+                          (if (assq 'grants (if (and (pair? args) (pair? (car args)))
+                                                (car args) '()))
+                              (apply approval-decide args)
+                              (apply approval-decide
+                                     (append args (list (list 'grants grants)))))))
           (cons 'chain approval-chain)
           (cons 'sources (lambda ()
                            (if configured
                                (chain-sources (list 'sources (cadr configured)))
-                               '()))))))
+                               '())))
+          (cons 'grant! (lambda (session op) (grant! grants session op)))
+          (cons 'granted? (lambda (session op) (granted? grants session op)))
+          (cons 'grants (lambda () (grants-of grants)))
+          (cons 'revoke! (lambda (session op) (revoke! grants session op))))))
 
 (define (approval-effect-body ctx config)
   "The component's effect body. The kernel calls it as `(body instance-ctx config)`."

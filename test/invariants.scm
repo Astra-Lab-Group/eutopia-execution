@@ -588,5 +588,53 @@
 (check-that "the backend this host offers is the one whose mechanism is present"
   (equal? ((module-ref confinement 'sandbox-backend)) 'linux))
 
+;; approval.md §What an answer means: "`allow-always` is recorded where the deployment can find
+;; it. A grant nobody can list is a grant nobody can revoke." A grant is scoped to an
+;; operation class and to the session unless the deployment says otherwise.
+(check-that "an allow-always grant is recorded, listed, and can be revoked"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (decide (module-ref approval 'approval-decide))
+             (make-grants (module-ref approval 'make-grants))
+             (grants-of (module-ref approval 'grants-of))
+             (revoke! (module-ref approval 'revoke!))
+             (granted? (module-ref approval 'granted?))
+             (allow? (module-ref approval 'allow?))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (g (make-grants)))
+        (and (allow? (decide (list 'request r)
+                             (list 'answerer (lambda (req) 'allow-always))
+                             (list 'grants g)
+                             (list 'session 's1)))
+             (granted? g 's1 'run-command)
+             (equal? (grants-of g) (list (cons 's1 'run-command)))
+             ;; granted: a second decide allows without asking
+             (allow? (decide (list 'request r) (list 'grants g) (list 'session 's1)))
+             ;; revoked: it asks again, and nobody answering is a denial
+             (begin (revoke! g 's1 'run-command)
+                    (not (granted? g 's1 'run-command)))))
+      #f))
+
+(check-that "a grant is scoped to its operation class, not to everything"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (decide (module-ref approval 'approval-decide))
+             (make-grants (module-ref approval 'make-grants))
+             (granted? (module-ref approval 'granted?))
+             (deny? (module-ref approval 'deny?))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (other (request (operation 'write-file) (consequence "write /x")))
+             (g (make-grants)))
+        (decide (list 'request r) (list 'answerer (lambda (req) 'allow-always))
+                (list 'grants g) (list 'session 's1))
+        (and (granted? g 's1 'run-command)
+             (not (granted? g 's1 'write-file))
+             ;; a different session is not granted either
+             (not (granted? g 's2 'run-command))
+             ;; an ungranted operation asks and nobody answering denies
+             (deny? (decide (list 'request other) (list 'grants g) (list 'session 's1)))))
+      #f))
+
+
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))
