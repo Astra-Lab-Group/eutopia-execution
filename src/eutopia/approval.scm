@@ -246,22 +246,40 @@
   (hash-clear! grants)
   #t)
 
-(define (approval-service config)
-  "What a consumer of this component may call."
+(define (approval-service config . rest)
+  "What a consumer of this component may call.
+
+   ANSWERER is a procedure of no arguments answering the answerer to ask when the chain
+   abstains (the deployment provides it as `eutopia-answerer`). It is read when a decision
+   is made, not when the service is built: the answerer is provided after the effect
+   bodies have run. A caller may also name an `answerer` in its decide fields."
   (let ((configured (and (list? config) (assq 'sources config)))
-        (grants (make-grants)))
+        (grants (make-grants))
+        (answerer-of (if (and (pair? rest) (procedure? (car rest))) (car rest) (lambda () #f))))
     (list 'service
           (cons 'request approval-request)
           (cons 'await approval-await)
           ;; decide takes the same variadic fields approval-decide does. A caller that does
           ;; not name grants gets this service's table, so an allow-always answered once is
-          ;; remembered and an operation it covers runs without asking again.
+          ;; remembered and an operation it covers runs without asking again. A caller that
+          ;; names no answerer gets the deployment's: the chain abstains and a human is asked.
           (cons 'decide (lambda args
-                          (if (assq 'grants (if (and (pair? args) (pair? (car args)))
-                                                (car args) '()))
-                              (apply approval-decide args)
-                              (apply approval-decide
-                                     (append args (list (list 'grants grants)))))))
+                          ;; ARGS are the variadic fields approval-decide takes:
+                          ;; ((request ...) (session ...) ...) - an association list of
+                          ;; (key value) pairs, each pair a list, so assq reads it directly.
+                          ;; (The original wrapper assq'd (car args), a single (key value)
+                          ;; list, which threw; every decide therefore failed.)
+                          (let* ((mine (if (assq 'grants args) '() (list (list 'grants grants))))
+                                 (ans (if (assq 'answerer args) '()
+                                          (let ((a (answerer-of)))
+                                            (if (procedure? a) (list (list 'answerer a)) '())))))
+                            (apply approval-decide (append args mine ans)))))
+          ;; allow?: whether a decision permits the operation (its kind is allow).
+          ;; The decision's own predicate, published under its own name so a caller that
+          ;; holds a decision (from `decide`) can read the answer without importing this
+          ;; module. (A caller that asked for `allowed?` was asking for eutopia-permission's
+          ;; predicate, a different component's record.)
+          (cons 'allow? allow?)
           (cons 'chain approval-chain)
           (cons 'sources (lambda ()
                            (if configured
@@ -274,4 +292,9 @@
 
 (define (approval-effect-body ctx config)
   "The component's effect body. The kernel calls it as `(body instance-ctx config)`."
-  (ctx-provide ctx 'eutopia-approval (approval-service config)))
+  (ctx-provide ctx 'eutopia-approval
+               ;; the answerer is provided on the root after every effect body has run, so
+               ;; it is read from the root (not this derived ctx, whose view is the snapshot
+               ;; taken while the body ran) and only when a decision is made.
+               (approval-service config
+                                 (lambda () (ctx-ref/unchecked (ctx-root ctx) 'eutopia-answerer #f)))))
