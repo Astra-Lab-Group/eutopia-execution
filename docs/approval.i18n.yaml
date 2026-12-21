@@ -24,9 +24,12 @@
 /7/7:  # Approval › What an approval is not
   en: f87ee2c788962fd8
   zh: 4daf5eaabab82a5a
-/8/8:  # Approval › Cancellation
+/8/8:  # Approval › When an approval is asked for
+  en: 4bc5e2c6e7762a01
+  zh: 96f7c4a70984bf75
+/9/9:  # Approval › Cancellation
   en: 4c67bba7779eb453
   zh: c320444939fd3670
-/9/9:  # Approval › What this component guarantees
+/10/10:  # Approval › What this component guarantees
   en: 0767b999d184ec15
   zh: 8b35540a8fad76a7

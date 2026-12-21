@@ -107,6 +107,32 @@ is an operational fact; the second is a decision.
 refuses is refused without asking a human; asking someone to authorize what the rules forbid
 teaches them that the prompt is noise.
 
+## When an approval is asked for
+
+**An approval is asked for an operation with a consequence, after the policy has allowed
+it.** The order is fixed: `eutopia-permission` first (a proposal the policy refuses is
+refused without asking anybody), `eutopia-approval` second, then the start.
+
+**Which operations have a consequence is the deployment's declaration, not a constant of
+the tool.** A deployment states it (a config value of the approval component: an operation
+class, a list of them, or a category such as "any op that writes outside its declared
+paths"); a deployment that names none asks a human for nothing, and a tool is not the
+place that decides.
+
+**What the deployment leaves unnamed has no human in it.** A tool that asks on its own
+initiative is an approval prompt somebody did not configure, and a prompt nobody
+configured is the one that teaches people to press "allow" without reading. The tool calls
+the approval service and the service answers whether the deployment asked for a human; the
+tool does not pick the operation class to ask about by itself.
+
+**Widening is one such operation.** A widening that the instance says requires a human is
+an approval request whose consequence names what will be widened
+(`confinement.md` §Widening).
+
+**A grant is per operation class and per session unless the deployment says otherwise**
+(a machine grant is recorded under the deployment's home). The same status, the same
+options, and the same fail-closed rule apply to every request: no answerer means refused.
+
 ## Cancellation
 
 **A cancelled operation cancels its approval.** The surface is told, so it can stop rendering
