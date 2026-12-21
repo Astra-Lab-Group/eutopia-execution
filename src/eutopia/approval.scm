@@ -246,19 +246,43 @@
   (hash-clear! grants)
   #t)
 
+(define (asked-for? declared op)
+  "Whether a deployment's declaration names OP as an operation with a consequence.
+
+   approval.md §When an approval is asked for: the declaration is an operation class, a list
+   of them, or nothing. Nothing means nobody is asked — §What the deployment leaves unnamed
+   has no human in it."
+  (cond
+   ((not declared) #f)
+   ((eq? declared 'all) #t)
+   ((list? declared) (and (memq op declared) #t))
+   (else (eq? op declared))))
+
 (define (approval-service config . rest)
   "What a consumer of this component may call.
 
    ANSWERER is a procedure of no arguments answering the answerer to ask when the chain
    abstains (the deployment provides it as `eutopia-answerer`). It is read when a decision
    is made, not when the service is built: the answerer is provided after the effect
-   bodies have run. A caller may also name an `answerer` in its decide fields."
-  (let ((configured (and (list? config) (assq 'sources config)))
-        (grants (make-grants))
-        (answerer-of (if (and (pair? rest) (procedure? (car rest))) (car rest) (lambda () #f))))
+   bodies have run. A caller may also name an `answerer` in its decide fields.
+
+   ASKS-FOR is the deployment's declaration of which operations have a consequence
+   (approval.md §When an approval is asked for): `ask-for` in the config names an operation
+   class, a list of them, or nothing. §What the deployment leaves unnamed has no human in
+   it: a tool asks through this service, and the service answers whether there is anybody
+   to ask. A deployment that names nothing asks nobody."
+  (let* ((configured (and (list? config) (assq 'sources config)))
+         (declared (let ((p (and (list? config) (assq 'ask-for config))))
+                     (and p (cadr p))))
+         (asks-for (lambda (op) (asked-for? declared op)))
+         (grants (make-grants))
+         (answerer-of (if (and (pair? rest) (procedure? (car rest))) (car rest) (lambda () #f))))
     (list 'service
           (cons 'request approval-request)
           (cons 'await approval-await)
+          ;; asked-for?: whether the deployment asked for a human on this operation. A tool
+          ;; consults this before it asks, so a prompt nobody configured is never shown.
+          (cons 'asked-for? asks-for)
           ;; decide takes the same variadic fields approval-decide does. A caller that does
           ;; not name grants gets this service's table, so an allow-always answered once is
           ;; remembered and an operation it covers runs without asking again. A caller that
