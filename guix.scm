@@ -2,7 +2,10 @@
 ;;
 ;;   guix shell -D -f guix.scm -- make check
 
-(use-modules (gnu packages guile)
+(use-modules (gnu packages base)
+             (gnu packages bash)
+             (gnu packages guile)
+             (gnu packages virtualization)
              (gnu packages python)
              (gnu packages python-xyz)
              (guix build-system trivial)
@@ -16,7 +19,11 @@
   (build-system trivial-build-system)
   (arguments
    (list #:builder #~(mkdir-p (string-append #$output "/share"))))
-  (inputs (list guile-3.0
+  (inputs (list gnu-make
+                bash-minimal
+                coreutils
+                bubblewrap
+                guile-3.0
                 python
                 python-mkdocs
                 python-mkdocs-material
