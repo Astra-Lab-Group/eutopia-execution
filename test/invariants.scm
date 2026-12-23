@@ -120,6 +120,9 @@
 ;;; process.md — starting a program
 ;;; ===========================================================================
 
+(define test-environment
+  (list (cons "PATH" (or (getenv "PATH") (error "test runner needs PATH")))))
+
 (define (process-ready?)
   (need "eutopia-subprocess" subprocess
         '(subprocess-start subprocess-wait subprocess-stop subprocess-exited? subprocess-status)))
@@ -139,13 +142,13 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/true")
+             (h (start (program "true")
                        (arguments '())
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured))))
         (let ((first (wait h)))
-          (equal? first (wait h))))
+          (and (eqv? (ref first 'code) 0) (equal? first (wait h)))))
       #f))
 
 ;; contract §Exit: "A non-zero exit is not an error of this component. It is a result."
@@ -153,9 +156,9 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/false")
+             (h (start (program "false")
                        (arguments '())
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured))))
         (eqv? (ref (wait h) 'code) 1))
@@ -169,7 +172,7 @@
                         (lambda ()
                           (start (program "this-program-does-not-exist-eutopia")
                                  (arguments '())
-                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (environment test-environment)
                                  (working-directory "/tmp")
                                  (stdio 'captured)))
                         (lambda (key . args) (cons key args)))))
@@ -178,7 +181,7 @@
         (and (pair? outcome)
              (eq? (car outcome) 'subprocess-not-found)
              (string? (cadr outcome))
-             (and (string-contains (cadr outcome) "/usr/bin:/bin") #t)))
+             (and (string-contains (cadr outcome) (assoc-ref test-environment "PATH")) #t)))
       #f))
 
 ;; contract §Output: "Capture is bounded ... reaching it truncates the capture while the
@@ -187,9 +190,9 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/sh")
+             (h (start (program "sh")
                        (arguments '("-c" "i=0; while [ $i -lt 6000 ]; do echo eutopia; i=$((i+1)); done"))
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured)
                        (capture-limit 4096)))
@@ -322,9 +325,9 @@
                              (resources ((memory . "2GiB")))))
              (outcome (catch #t
                         (lambda ()
-                          (start (program "/usr/bin/true")
+                          (start (program "true")
                                  (arguments '())
-                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (environment test-environment)
                                  (working-directory workspace-root)
                                  (policy policy-value)))
                         (lambda (key . args) (cons key args)))))

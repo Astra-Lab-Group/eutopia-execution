@@ -72,26 +72,6 @@
   (let ((env (field fields 'environment)))
     (or (and env (assoc-ref env "PATH")) "")))
 
-(define (resolve-program name fields)
-  "Resolve NAME to an absolute path, or raise one of the two resolution errors."
-  (define (check path searched)
-    (cond ((not (file-exists? path)) (raise-not-found name searched))
-          ((not (access? path X_OK)) (raise-not-executable name path))
-          (else path)))
-  (if (string-index name #\/)
-      (check (if (absolute-file-name? name)
-                 name
-                 (string-append (or (field fields 'working-directory) ".") "/" name))
-             name)
-      (let ((searched (search-path-of fields)))
-        (let loop ((dirs (if (string-null? searched) '() (string-split searched #\:))))
-          (if (null? dirs)
-              (raise-not-found name searched)
-              (let ((candidate (string-append (car dirs) "/" name)))
-                (if (and (file-exists? candidate) (access? candidate X_OK))
-                    candidate
-                    (loop (cdr dirs)))))))))
-
 ;; ---------------------------------------------------------------------------
 ;; The handle
 ;; ---------------------------------------------------------------------------
@@ -112,6 +92,26 @@
 ;; Start
 ;; ---------------------------------------------------------------------------
 
+(define (resolve-program name fields)
+  "Resolve NAME to an absolute path, or raise one of the two resolution errors."
+  (define (check path searched)
+    (cond ((not (file-exists? path)) (raise-not-found name searched))
+          ((not (access? path X_OK)) (raise-not-executable name path))
+          (else path)))
+  (if (string-index name #\/)
+      (check (if (absolute-file-name? name)
+                 name
+                 (string-append (or (field fields 'working-directory) ".") "/" name))
+             name)
+      (let ((searched (search-path-of fields)))
+        (let loop ((dirs (if (string-null? searched) '() (string-split searched #\:))))
+          (if (null? dirs)
+              (raise-not-found name searched)
+              (let ((candidate (string-append (car dirs) "/" name)))
+                (if (and (file-exists? candidate) (access? candidate X_OK))
+                    candidate
+                    (loop (cdr dirs)))))))))
+
 (define (subprocess-start . fields)
   "Start a program. Returns a handle; a failure to start raises before any process exists."
   (let* ((name (field fields 'program))
@@ -131,6 +131,7 @@
         (let ((port (apply open-pipe* OPEN_READ path args)))
           (make-handle port 'running #f "" #f limit)))
       (lambda () (chdir previous)))))
+
 
 ;; ---------------------------------------------------------------------------
 ;; Bounded capture
