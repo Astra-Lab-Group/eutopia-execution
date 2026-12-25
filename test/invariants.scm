@@ -475,7 +475,6 @@
       #f))
 
 ;;; ===========================================================================
-;;; ===========================================================================
 ;;; approval.md §Presets: a preset is a named configuration of the chain. The `smart` presets
 ;;; differ by who is asked, not by how many; `yolo` and `manual` run no chain at all.
 (check-that "each preset names the chain it runs, and the smart ones differ by who is asked"
@@ -548,7 +547,7 @@
 ;;; ===========================================================================
 
 (define (jobs-ready?)
-  (need "eutopia-jobs" jobs '(jobs-submit jobs-query jobs-cancel jobs-collect)))
+  (need "eutopia-jobs" jobs '(jobs-submit jobs-query jobs-cancel jobs-collect jobs-list)))
 
 ;; contract: "Querying is not waiting. jobs-query answers with the state as it stands now."
 (check-that "querying a running job returns its state without blocking"
@@ -586,8 +585,58 @@
       #f))
 
 ;;; ===========================================================================
+;;; jobs.md §Listing: a job has an owner, and the owner is a session
+;;; ===========================================================================
 
+;; contract: "jobs-list answers the jobs one session owns, newest first."
+(check-that "jobs-list answers the session's jobs, newest first, and nobody else's"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (first (submit (lambda (report) 1) "first job" "s-1"))
+             (second (submit (lambda (report) 2) "second job" "s-1"))
+             (other (submit (lambda (report) 3) "another session's job" "s-2"))
+             (unowned (submit (lambda (report) 4) "nobody's job"))
+             (rows (list-jobs "s-1")))
+        (and ;; two jobs belong to s-1, newest first
+             (= (length rows) 2)
+             (equal? (map (lambda (r) (cdr (assq 'id r))) rows) (list second first))
+             ;; the label travels with the row
+             (equal? (cdr (assq 'label (car rows))) "second job")
+             ;; another session's job is not in this session's list
+             (not (memq other (map (lambda (r) (cdr (assq 'id r))) rows)))
+             ;; and an unowned job is listed by nobody
+             (not (memq unowned (map (lambda (r) (cdr (assq 'id r))) rows)))
+             (null? (list-jobs "s-3"))))
+      #f))
 
+;; contract: "A job that has finished stays in the list while its record is held."
+(check-that "a finished job stays in the list, with its outcome"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (collect (module-ref jobs 'jobs-collect))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (id (submit (lambda (report) 'done) "finished job" "s-list"))
+             (rows (begin (collect id) (list-jobs "s-list"))))
+        (and (= (length rows) 1)
+             (equal? (cdr (assq 'id (car rows))) id)
+             (equal? (cdr (assq 'state (car rows))) 'finished)
+             (equal? (cdr (assq 'outcome (car rows))) 'returned)))
+      #f))
+
+;; contract: "A job submitted without a session has no owner and is listed by nobody."
+(check-that "a job submitted without a session has no owner"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (unowned (submit (lambda (report) 1) "no session")))
+        (and (null? (list-jobs "s-any"))
+             (null? (list-jobs #f))
+             (not (member unowned
+                          (map (lambda (r) (cdr (assq 'id r))) (list-jobs "s-any"))))))
+      #f))
+
+;;; ===========================================================================
 ;;; ---------------------------------------------------------------------------
 ;;; The component contract, checked for every component this repository ships.
 ;;;
