@@ -15,21 +15,24 @@
 /4/4:  # Approval › The chain
   en: 4e366c8233e294c0
   zh: bffbeaa8c9e32faa
-/5/5:  # Approval › What an answer means
+/5/5:  # Approval › Presets
+  en: 1a85e13323da2628
+  zh: 640abbda6a737344
+/6/6:  # Approval › What an answer means
   en: 0b7ba6907d3da111
   zh: 99c0cfa2b6954889
-/6/6:  # Approval › When nobody answers
+/7/7:  # Approval › When nobody answers
   en: 627d6622661bd2d2
   zh: eb23d4713257ae34
-/7/7:  # Approval › What an approval is not
+/8/8:  # Approval › What an approval is not
   en: f87ee2c788962fd8
   zh: 4daf5eaabab82a5a
-/8/8:  # Approval › When an approval is asked for
+/9/9:  # Approval › When an approval is asked for
   en: 4bc5e2c6e7762a01
   zh: 96f7c4a70984bf75
-/9/9:  # Approval › Cancellation
+/10/10:  # Approval › Cancellation
   en: 4c67bba7779eb453
   zh: c320444939fd3670
-/10/10:  # Approval › What this component guarantees
+/11/11:  # Approval › What this component guarantees
   en: 0767b999d184ec15
   zh: 8b35540a8fad76a7

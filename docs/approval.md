@@ -58,6 +58,39 @@ deployment's configuration; a provider is a value of `config`.
 **The harness owns the options and re-checks every answer's shape.** A model cannot invent a
 decision the harness did not offer.
 
+## Presets
+
+**A preset is a named configuration of the chain, not a second mechanism.** The chain runs
+exactly as described above; a preset names which sources are in it and in what order, so
+choosing a preset is choosing a chain rather than inventing a rule.
+
+| Preset | Chain | Answers |
+|:--|:--|:--|
+| `manual` | none — every request is answered by the answerer | An external agent or a person decides each one |
+| `strict` | `rules` (deny or ask only) | A rule catalogue may refuse or escalate; it may not permit |
+| `smart-rules` | `rules` | The rule catalogue decides alone |
+| `smart-llm` | `llm` | A model decides alone |
+| `smart-jev` | `jev` | A bounded decision model decides alone |
+| `yolo` | none — the harness allows | Nothing is asked; the operation proceeds |
+
+**The `smart` presets differ from one another by who is asked, not by how many are asked.**
+Each names a single source, so a caller who wants rules first and a model after them writes
+their own chain rather than picking a preset — the presets cover the common shapes, and the
+configuration covers the rest.
+
+**`yolo` permits without asking, and that is what it is for.** It is not a mode the harness
+recommends: it removes the check that exists to catch a mistake, and a deployment that
+enables it has said it does not want that check.
+
+**A preset does not change what a source may answer.** Under `strict` the rules source is
+restricted to refusing or escalating — it may not permit — and that restriction is part of the
+preset, not of the source. A source is a value; a preset is a named way of arranging values.
+
+**A preset is selected by configuration, not by a caller at request time.** Which preset a
+deployment runs is a property of the deployment; a request carries no mode of its own. The
+surface may show which preset is in force, and a caller who can change configuration may
+change it, but a request cannot override it.
+
 ## What an answer means
 
 | Answer | Effect |

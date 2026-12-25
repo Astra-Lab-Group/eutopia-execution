@@ -475,6 +475,75 @@
       #f))
 
 ;;; ===========================================================================
+;;; ===========================================================================
+;;; approval.md §Presets: a preset is a named configuration of the chain. The `smart` presets
+;;; differ by who is asked, not by how many; `yolo` and `manual` run no chain at all.
+(check-that "each preset names the chain it runs, and the smart ones differ by who is asked"
+  (if (approval-ready?)
+      (let* ((presets (module-ref approval 'approval-presets))
+             (field (lambda (name key)
+                      (let ((p (presets name)))
+                        (and (pair? p)
+                             (assq key (cdr p))
+                             (cdr (assq key (cdr p))))))))
+        (and (every (lambda (n)
+                      (and (presets n) (assq 'chain (cdr (presets n)))))
+                    '(manual strict smart-rules smart-llm smart-jev yolo))
+             (equal? (field 'smart-rules 'chain) '(rules))
+             (equal? (field 'smart-llm 'chain) '(llm))
+             (equal? (field 'smart-jev 'chain) '(jev))
+             (not (equal? (field 'smart-rules 'chain)
+                          (field 'smart-llm 'chain)))
+             (not (equal? (field 'smart-llm 'chain)
+                          (field 'smart-jev 'chain)))
+             (equal? (field 'yolo 'chain) '())
+             (equal? (field 'manual 'chain) '())))
+      #f))
+
+;; approval.md §Presets: `strict` restricts the rules source to refusing or escalating — that
+;; restriction belongs to the preset, not to the source.
+(check-that "the strict preset's rules source may not permit"
+  (if (approval-ready?)
+      (let* ((presets (module-ref approval 'approval-presets))
+             (p (presets 'strict))
+             (fields (and (pair? p) (cdr p)))
+             (field (lambda (key)
+                      (and fields (assq key fields) (cdr (assq key fields))))))
+        (and (equal? (field 'chain) '(rules))
+             (equal? (field 'restrict) '(deny ask))))
+      #f))
+
+;; approval.md §Presets: a preset is selected by configuration, not by a caller at request
+;; time — a request carries no mode of its own.
+(check-that "a preset is named by the deployment, not carried on a request"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x"))))
+        (and (not (assq 'mode (cdr r)))
+             (not (assq 'preset (cdr r)))))
+      #f))
+
+;; approval.md §Presets: the strict preset's restriction is enforced by the chain, not just
+;; written down — a rules source that answers `allow` under strict does not permit.
+(check-that "the strict preset's restriction is enforced by the chain, not just written down"
+  (if (approval-ready?)
+      (let* ((chain (module-ref approval 'approval-chain))
+             (request (module-ref approval 'approval-request))
+             (abstain? (module-ref approval 'abstain?))
+             (allow? (module-ref approval 'allow?))
+             (make-decision (module-ref approval 'make-decision))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (decide (lambda (_) (make-decision 'allow "the rules say yes")))
+             (sources (list (list 'source 'rules decide)))
+             ;; under strict, `allow` is not among the answer kinds the source may give
+             (outcome (chain r sources '(deny ask))))
+        (and ;; the source's allow was not taken as the decision: the chain abstained
+             (abstain? (car outcome))
+             (eq? (cdr outcome) 'exhausted)
+             ;; and with no restriction, the same source does permit
+             (allow? (car (chain r sources)))))
+      #f))
+
 ;;; jobs.md — work that outlives one call
 ;;; ===========================================================================
 
