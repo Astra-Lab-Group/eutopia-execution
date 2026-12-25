@@ -757,5 +757,105 @@
       #f))
 
 
+
+;;; ===========================================================================
+;;; approval.md §Presets — the sources the presets name
+;;; ===========================================================================
+;;;
+;;; approval.md: "A source is a value, not a component. Which rule catalogue or model decides
+;;; is the deployment's configuration; a provider is a value of `config`." Each preset names a
+;;; source that must actually decide: `rules`, `llm`, `jev`.
+
+(define approval-sources (resolve-module '(eutopia approval-sources) #:ensure #f))
+
+(define (sources-ready?)
+  (need "eutopia-approval-sources" approval-sources
+        '(rules-source llm-source jev-source)))
+
+(define (asked? d) (and ((module-ref approval 'abstain?) d) #t))
+(define (refused? d) (and ((module-ref approval 'deny?) d) #t))
+(define (permitted? d) (and ((module-ref approval 'allow?) d) #t))
+
+;; the keyword forms are syntax in this file, so the helper builds the pairs directly rather
+;; than calling the macros by a name a parameter would shadow
+(define (an-approval-request op text)
+  ((module-ref approval 'approval-request)
+   (list 'operation op) (list 'consequence text)))
+
+;; contract §Presets: `strict` — "A rule catalogue may refuse or escalate; it may not permit."
+;; The restriction belongs to the preset, not the source: the chain enforces it.
+(check-that "strict: a rules source that permits is held to deny or ask by the preset's restriction"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'run-command) (list 'answer 'allow)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run rm -rf /"))
+             (outcome ((module-ref approval 'approval-chain) request (list src) '(deny ask))))
+        ;; the source answered allow, which the restriction forbids, so the chain abstains
+        (asked? (car outcome)))
+      #f))
+
+;; contract §Presets: `smart-rules` — "The rule catalogue decides alone."
+(check-that "smart-rules: a rule that denies refuses the operation"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'run-command)
+                         (list 'consequence-has "rm -rf") (list 'answer 'deny)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run rm -rf /"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (refused? (car outcome)))
+      #f))
+
+;; contract §A decision is a chain: a source that has no rule for the request abstains rather
+;; than allowing.
+(check-that "a rule catalogue with no rule for the operation abstains, and does not allow"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'write-file) (list 'answer 'deny)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (asked? (car outcome)))
+      #f))
+
+;; contract §A decision is a chain: "The harness owns the options and re-checks every answer's
+;; shape. A model cannot invent a decision the harness did not offer."
+(check-that "llm: a model that answers outside the three abstains rather than permitting"
+  (if (sources-ready?)
+      (let* ((src ((module-ref approval-sources 'llm-source) (lambda (prompt) "maybe")))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (asked? (car outcome)))
+      #f))
+
+(check-that "llm: a model that answers one of the three decides"
+  (if (sources-ready?)
+      (let* ((src ((module-ref approval-sources 'llm-source) (lambda (prompt) "deny")))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (refused? (car outcome)))
+      #f))
+
+;; contract §Presets: `smart-jev` — "A bounded decision model decides alone." The bounds are
+;; the deployment's: a judgement between them abstains rather than deciding.
+(check-that "jev: a judgement between the bounds abstains, and one at the ceiling allows"
+  (if (sources-ready?)
+      (let* ((request (an-approval-request 'run-command "run ls"))
+             (mid ((module-ref approval-sources 'jev-source) (lambda (r) 0.5)
+                   #:ceiling 0.8 #:floor 0.2))
+             (high ((module-ref approval-sources 'jev-source) (lambda (r) 0.9)
+                    #:ceiling 0.8 #:floor 0.2))
+             (chain (module-ref approval 'approval-chain)))
+        (and (asked? (car (chain request (list mid))))
+             (permitted? (car (chain request (list high))))))
+      #f))
+
+;; contract §A decision is a chain: a judgement outside [0,1] is not a judgement.
+(check-that "jev: a judgement outside [0,1] abstains rather than allowing"
+  (if (sources-ready?)
+      (let* ((request (an-approval-request 'run-command "run ls"))
+             (wild ((module-ref approval-sources 'jev-source) (lambda (r) 42.0)))
+             (outcome ((module-ref approval 'approval-chain) request (list wild))))
+        (asked? (car outcome)))
+      #f))
+
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))

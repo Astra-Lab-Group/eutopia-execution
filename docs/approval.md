@@ -58,6 +58,25 @@ deployment's configuration; a provider is a value of `config`.
 **The harness owns the options and re-checks every answer's shape.** A model cannot invent a
 decision the harness did not offer.
 
+### The three sources a preset names
+
+The presets name `rules`, `llm` and `jev`; each is a value the deployment builds and hands to
+`config` as a `(source name decide)` entry. A deployment that names a preset supplies the
+source that preset's chain names — the preset chooses which of them are in the chain and in
+what order, and the source is the value the deployment built.
+
+| Source | Built by | Answers |
+|:--|:--|:--|
+| `rules` | `rules-source` over a rule catalogue | the first rule that narrows to the request |
+| `llm` | `llm-source` over a completion procedure | the one of the three the model names |
+| `jev` | `jev-source` over a scoring procedure, with a ceiling and a floor | `allow` at or above the ceiling, `deny` at or below the floor, `ask` between |
+
+**A source abstains rather than guesses.** A catalogue with no rule for the operation, a model
+whose reply names none of the three, and a judgement outside `[0,1]` or between its bounds all
+answer `ask` — the next source, or the human, decides. Under `strict` the preset's restriction
+holds the rules source to `deny` or `ask`: a rule that permits does not permit there, because
+the restriction belongs to the preset and the chain enforces it.
+
 ## Presets
 
 **A preset is a named configuration of the chain, not a second mechanism.** The chain runs
