@@ -17,7 +17,7 @@
   #:use-module (ice-9 format)
   #:use-module (eutopia cordis)
   #:use-module (eutopia service)
-  #:export (component-provides component-version
+  #:export (component-provides component-version component-config
             approval-effect-body approval-service
             approval-request
             approval-await
@@ -204,6 +204,14 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-approval))
+(define (component-config)
+  "What this component's configuration fields are (configuration.md §What a field accepts)."
+  `((preset   ((type select) (choices ,@(map (lambda (p) (if (symbol? (car p))
+                                                          (symbol->string (car p))
+                                                          (car p)))
+                                              *approval-presets*))))
+    (ask-for  ((type list)))
+    (sources  ((type list)))))
 (define (component-version) "0.1.0")
 
 (define (approval-decide . fields)
