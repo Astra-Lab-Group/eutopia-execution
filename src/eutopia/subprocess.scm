@@ -209,7 +209,7 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-subprocess))
-(define (component-version) "0.1.0")
+(define (component-version) "0.1.1")
 
 (define (subprocess-service)
   "What a consumer of this component may call."

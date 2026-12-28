@@ -212,7 +212,7 @@
                                               *approval-presets*))))
     (ask-for  ((type list)))
     (sources  ((type list)))))
-(define (component-version) "0.1.0")
+(define (component-version) "0.2.0")
 
 (define (approval-decide . fields)
   "Decide one operation: run the chain, and ask a human when every source abstains.

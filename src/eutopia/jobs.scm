@@ -179,7 +179,7 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-jobs))
-(define (component-version) "0.1.0")
+(define (component-version) "0.2.0")
 
 (define (jobs-service)
   "What a consumer of this component may call."
