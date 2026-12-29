@@ -211,7 +211,12 @@
                                                           (car p)))
                                               *approval-presets*))))
     (ask-for  ((type list)))
-    (sources  ((type list)))))
+    (sources  ((type list)))
+    ;; approval.md §What an answer means: a grant is scoped to the session unless the
+    ;; deployment says otherwise. `machine` records allow-always under the deployment's
+    ;; home (`home`), durable across restarts; `session` keeps it in memory for the session.
+    (scope    ((type select) (choices ("session" "machine"))))
+    (home     ((type text)))))
 (define (component-version) "0.2.0")
 
 (define (approval-decide . fields)
@@ -269,32 +274,84 @@
 ;; the deployment says otherwise. This table lives with the service, so two approvals loads
 ;; do not share grants.
 
-(define (make-grants)
-  "A grant table: (session . operation) pairs."
-  (make-hash-table))
+(define (approval-config-field config key)
+  "Read KEY from CONFIG, which may be an alist of `(key value)` lists or of dotted pairs.
+   The deployment document's shape decides; the reader takes either."
+  (let ((p (and (list? config) (assq key config))))
+    (cond ((not p) #f)
+          ((not (pair? (cdr p))) (cdr p))
+          ((null? (cddr p)) (cadr p))
+          (else (cdr p)))))
 
-(define (grant-key session op) (cons session op))
+(define (make-grants . args)
+  "A grant table: (session . operation) pairs, or (machine . operation) when the table's
+   scope is machine. With a PATH the table is read from and written to that file: a
+   machine grant is durable and survives a restart, a session grant is not.
+
+   approval.md §What an answer means: a machine grant is recorded under the deployment's
+   home as `machine-approvals.scm`, and a revocation reaches the file too. A machine grant
+   is scoped to the operation class across every session, so an entry is keyed by the
+   operation alone and listed as `(machine . chain)`."
+  (let ((g (make-hash-table))
+        (path (and (pair? args) (car args)))
+        (scope (if (and (pair? args) (pair? (cdr args)) (cadr args)) (cadr args) 'session)))
+    (when (and path (string? path) (file-exists? path))
+      (catch #t
+        (lambda ()
+          (call-with-input-file path
+            (lambda (port)
+              (let ((rows (read port)))
+                (for-each (lambda (r) (hash-set! g r #t))
+                          (if (list? rows) rows '()))))))
+        (lambda (k . a) #f)))
+    (vector 'grants g path scope)))
+
+(define (grants-table grants) (vector-ref grants 1))
+(define (grants-path grants) (vector-ref grants 2))
+(define (grants-scope grants) (vector-ref grants 3))
+
+(define (grant-key grants session op)
+  "The key an entry is recorded under: the operation alone for a machine grant (it applies
+   in every session), the session and the operation for a session grant."
+  (if (eq? (grants-scope grants) 'machine)
+      (cons 'machine op)
+      (cons session op)))
+
+(define (grants-flush! grants)
+  "Write the table to its path, whole: an old file or a new one, never half."
+  (let ((p (grants-path grants)))
+    (when p
+      (let ((dir (dirname p)))
+        (unless (file-exists? dir)
+          (catch #t (lambda () (mkdir dir #o700)) (lambda (k . a) #f))))
+      (let ((tmp (string-append p ".tmp")))
+        (call-with-output-file tmp
+          (lambda (port) (write (grants-of grants) port) (newline port) (force-output port)))
+        (rename-file tmp p)))))
 
 (define (grant! grants session op)
   "Record that OPERATION is granted for SESSION without asking again."
-  (hash-set! grants (grant-key session op) #t)
+  (hash-set! (grants-table grants) (grant-key grants session op) #t)
+  (grants-flush! grants)
   #t)
 
 (define (granted? grants session op)
-  (and (hash-ref grants (grant-key session op)) #t))
+  (and (hash-ref (grants-table grants) (grant-key grants session op)) #t))
 
 (define (grants-of grants)
   "The grants this deployment holds, as (session operation) pairs a human can list."
-  (map car (hash-map->list (lambda (k v) (cons k v)) grants)))
+  (map car (hash-map->list (lambda (k v) (cons k v)) (grants-table grants))))
 
 (define (revoke! grants session op)
   "Drop one grant: the operation asks again next time."
-  (hash-remove! grants (grant-key session op))
+  (hash-remove! (grants-table grants) (grant-key grants session op))
+  (grants-flush! grants)
   #t)
 
 (define (revoke-all! grants)
   "Drop every grant."
-  (hash-clear! grants)
+  (hash-clear! (grants-table grants))
+  (grants-flush! grants)
   #t)
 
 (define (asked-for? declared op)
@@ -357,7 +414,16 @@
          (restrict-of (and preset (assq 'restrict (cdr preset))
                            (cdr (assq 'restrict (cdr preset)))))
          (asks-for (lambda (op) (asked-for? declared op)))
-         (grants (make-grants))
+         ;; approval.md §What an answer means: a deployment that names `(scope machine)`
+         ;; records its grants under the deployment's home as `machine-approvals.scm`,
+         ;; durable across restarts. The default scope is the session.
+         (scope (approval-config-field config 'scope))
+         (home (approval-config-field config 'home))
+         (machine? (eq? scope 'machine))
+         (grants (make-grants
+                  (and machine? home (string? home)
+                       (string-append home "/machine-approvals.scm"))
+                  (if machine? 'machine 'session)))
          (answerer-of (if (and (pair? rest) (procedure? (car rest))) (car rest) (lambda () #f))))
     (list 'service
           (cons 'request approval-request)
