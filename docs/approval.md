@@ -125,8 +125,20 @@ change it, but a request cannot override it.
 grant is a policy decision, and a decision made by pressing a button in one session is not
 that.
 
+**A grant's scope is one of two words: `session` or `machine`.** A `session` grant lives for
+the session and asks again in the next one; a `machine` grant is recorded under the
+deployment's home and applies across sessions until it is revoked.
+
+**The scope is the `scope` field of the component's `config`.** `(scope session)` is the
+default; `(scope machine)` makes an allow-always a machine grant, recorded under the
+deployment's home as `machine-approvals.scm` (the `home` field).
+
 **`allow-always` is recorded where the deployment can find it.** A grant nobody can list is a
 grant nobody can revoke, and a permission that only accumulates is a permission that decays.
+
+**A grant written to disk is written whole, and a revocation reaches the disk too.** A file
+written in part is a file whose grants are a guess; a grant removed from memory but left on
+disk comes back on the next load.
 
 ## When nobody answers
 
