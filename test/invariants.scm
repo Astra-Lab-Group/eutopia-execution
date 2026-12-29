@@ -120,6 +120,9 @@
 ;;; process.md — starting a program
 ;;; ===========================================================================
 
+(define test-environment
+  (list (cons "PATH" (or (getenv "PATH") (error "test runner needs PATH")))))
+
 (define (process-ready?)
   (need "eutopia-subprocess" subprocess
         '(subprocess-start subprocess-wait subprocess-stop subprocess-exited? subprocess-status)))
@@ -139,13 +142,13 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/true")
+             (h (start (program "true")
                        (arguments '())
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured))))
         (let ((first (wait h)))
-          (equal? first (wait h))))
+          (and (eqv? (ref first 'code) 0) (equal? first (wait h)))))
       #f))
 
 ;; contract §Exit: "A non-zero exit is not an error of this component. It is a result."
@@ -153,9 +156,9 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/false")
+             (h (start (program "false")
                        (arguments '())
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured))))
         (eqv? (ref (wait h) 'code) 1))
@@ -169,7 +172,7 @@
                         (lambda ()
                           (start (program "this-program-does-not-exist-eutopia")
                                  (arguments '())
-                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (environment test-environment)
                                  (working-directory "/tmp")
                                  (stdio 'captured)))
                         (lambda (key . args) (cons key args)))))
@@ -178,7 +181,7 @@
         (and (pair? outcome)
              (eq? (car outcome) 'subprocess-not-found)
              (string? (cadr outcome))
-             (and (string-contains (cadr outcome) "/usr/bin:/bin") #t)))
+             (and (string-contains (cadr outcome) (assoc-ref test-environment "PATH")) #t)))
       #f))
 
 ;; contract §Output: "Capture is bounded ... reaching it truncates the capture while the
@@ -187,9 +190,9 @@
   (if (process-ready?)
       (let* ((start (module-ref subprocess 'subprocess-start))
              (wait  (module-ref subprocess 'subprocess-wait))
-             (h (start (program "/usr/bin/sh")
+             (h (start (program "sh")
                        (arguments '("-c" "i=0; while [ $i -lt 6000 ]; do echo eutopia; i=$((i+1)); done"))
-                       (environment '(("PATH" . "/usr/bin:/bin")))
+                       (environment test-environment)
                        (working-directory "/tmp")
                        (stdio 'captured)
                        (capture-limit 4096)))
@@ -322,9 +325,9 @@
                              (resources ((memory . "2GiB")))))
              (outcome (catch #t
                         (lambda ()
-                          (start (program "/usr/bin/true")
+                          (start (program "true")
                                  (arguments '())
-                                 (environment '(("PATH" . "/usr/bin:/bin")))
+                                 (environment test-environment)
                                  (working-directory workspace-root)
                                  (policy policy-value)))
                         (lambda (key . args) (cons key args)))))
@@ -472,11 +475,79 @@
       #f))
 
 ;;; ===========================================================================
+;;; approval.md §Presets: a preset is a named configuration of the chain. The `smart` presets
+;;; differ by who is asked, not by how many; `yolo` and `manual` run no chain at all.
+(check-that "each preset names the chain it runs, and the smart ones differ by who is asked"
+  (if (approval-ready?)
+      (let* ((presets (module-ref approval 'approval-presets))
+             (field (lambda (name key)
+                      (let ((p (presets name)))
+                        (and (pair? p)
+                             (assq key (cdr p))
+                             (cdr (assq key (cdr p))))))))
+        (and (every (lambda (n)
+                      (and (presets n) (assq 'chain (cdr (presets n)))))
+                    '(manual strict smart-rules smart-llm smart-jev yolo))
+             (equal? (field 'smart-rules 'chain) '(rules))
+             (equal? (field 'smart-llm 'chain) '(llm))
+             (equal? (field 'smart-jev 'chain) '(jev))
+             (not (equal? (field 'smart-rules 'chain)
+                          (field 'smart-llm 'chain)))
+             (not (equal? (field 'smart-llm 'chain)
+                          (field 'smart-jev 'chain)))
+             (equal? (field 'yolo 'chain) '())
+             (equal? (field 'manual 'chain) '())))
+      #f))
+
+;; approval.md §Presets: `strict` restricts the rules source to refusing or escalating — that
+;; restriction belongs to the preset, not to the source.
+(check-that "the strict preset's rules source may not permit"
+  (if (approval-ready?)
+      (let* ((presets (module-ref approval 'approval-presets))
+             (p (presets 'strict))
+             (fields (and (pair? p) (cdr p)))
+             (field (lambda (key)
+                      (and fields (assq key fields) (cdr (assq key fields))))))
+        (and (equal? (field 'chain) '(rules))
+             (equal? (field 'restrict) '(deny ask))))
+      #f))
+
+;; approval.md §Presets: a preset is selected by configuration, not by a caller at request
+;; time — a request carries no mode of its own.
+(check-that "a preset is named by the deployment, not carried on a request"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x"))))
+        (and (not (assq 'mode (cdr r)))
+             (not (assq 'preset (cdr r)))))
+      #f))
+
+;; approval.md §Presets: the strict preset's restriction is enforced by the chain, not just
+;; written down — a rules source that answers `allow` under strict does not permit.
+(check-that "the strict preset's restriction is enforced by the chain, not just written down"
+  (if (approval-ready?)
+      (let* ((chain (module-ref approval 'approval-chain))
+             (request (module-ref approval 'approval-request))
+             (abstain? (module-ref approval 'abstain?))
+             (allow? (module-ref approval 'allow?))
+             (make-decision (module-ref approval 'make-decision))
+             (r (request (operation 'run-command) (consequence "rm -rf /tmp/x")))
+             (decide (lambda (_) (make-decision 'allow "the rules say yes")))
+             (sources (list (list 'source 'rules decide)))
+             ;; under strict, `allow` is not among the answer kinds the source may give
+             (outcome (chain r sources '(deny ask))))
+        (and ;; the source's allow was not taken as the decision: the chain abstained
+             (abstain? (car outcome))
+             (eq? (cdr outcome) 'exhausted)
+             ;; and with no restriction, the same source does permit
+             (allow? (car (chain r sources)))))
+      #f))
+
 ;;; jobs.md — work that outlives one call
 ;;; ===========================================================================
 
 (define (jobs-ready?)
-  (need "eutopia-jobs" jobs '(jobs-submit jobs-query jobs-cancel jobs-collect)))
+  (need "eutopia-jobs" jobs '(jobs-submit jobs-query jobs-cancel jobs-collect jobs-list)))
 
 ;; contract: "Querying is not waiting. jobs-query answers with the state as it stands now."
 (check-that "querying a running job returns its state without blocking"
@@ -514,8 +585,58 @@
       #f))
 
 ;;; ===========================================================================
+;;; jobs.md §Listing: a job has an owner, and the owner is a session
+;;; ===========================================================================
 
+;; contract: "jobs-list answers the jobs one session owns, newest first."
+(check-that "jobs-list answers the session's jobs, newest first, and nobody else's"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (first (submit (lambda (report) 1) "first job" "s-1"))
+             (second (submit (lambda (report) 2) "second job" "s-1"))
+             (other (submit (lambda (report) 3) "another session's job" "s-2"))
+             (unowned (submit (lambda (report) 4) "nobody's job"))
+             (rows (list-jobs "s-1")))
+        (and ;; two jobs belong to s-1, newest first
+             (= (length rows) 2)
+             (equal? (map (lambda (r) (cdr (assq 'id r))) rows) (list second first))
+             ;; the label travels with the row
+             (equal? (cdr (assq 'label (car rows))) "second job")
+             ;; another session's job is not in this session's list
+             (not (memq other (map (lambda (r) (cdr (assq 'id r))) rows)))
+             ;; and an unowned job is listed by nobody
+             (not (memq unowned (map (lambda (r) (cdr (assq 'id r))) rows)))
+             (null? (list-jobs "s-3"))))
+      #f))
 
+;; contract: "A job that has finished stays in the list while its record is held."
+(check-that "a finished job stays in the list, with its outcome"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (collect (module-ref jobs 'jobs-collect))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (id (submit (lambda (report) 'done) "finished job" "s-list"))
+             (rows (begin (collect id) (list-jobs "s-list"))))
+        (and (= (length rows) 1)
+             (equal? (cdr (assq 'id (car rows))) id)
+             (equal? (cdr (assq 'state (car rows))) 'finished)
+             (equal? (cdr (assq 'outcome (car rows))) 'returned)))
+      #f))
+
+;; contract: "A job submitted without a session has no owner and is listed by nobody."
+(check-that "a job submitted without a session has no owner"
+  (if (jobs-ready?)
+      (let* ((submit (module-ref jobs 'jobs-submit))
+             (list-jobs (module-ref jobs 'jobs-list))
+             (unowned (submit (lambda (report) 1) "no session")))
+        (and (null? (list-jobs "s-any"))
+             (null? (list-jobs #f))
+             (not (member unowned
+                          (map (lambda (r) (cdr (assq 'id r))) (list-jobs "s-any"))))))
+      #f))
+
+;;; ===========================================================================
 ;;; ---------------------------------------------------------------------------
 ;;; The component contract, checked for every component this repository ships.
 ;;;
@@ -635,6 +756,106 @@
              (deny? (decide (list 'request other) (list 'grants g) (list 'session 's1)))))
       #f))
 
+
+
+;;; ===========================================================================
+;;; approval.md §Presets — the sources the presets name
+;;; ===========================================================================
+;;;
+;;; approval.md: "A source is a value, not a component. Which rule catalogue or model decides
+;;; is the deployment's configuration; a provider is a value of `config`." Each preset names a
+;;; source that must actually decide: `rules`, `llm`, `jev`.
+
+(define approval-sources (resolve-module '(eutopia approval-sources) #:ensure #f))
+
+(define (sources-ready?)
+  (need "eutopia-approval-sources" approval-sources
+        '(rules-source llm-source jev-source)))
+
+(define (asked? d) (and ((module-ref approval 'abstain?) d) #t))
+(define (refused? d) (and ((module-ref approval 'deny?) d) #t))
+(define (permitted? d) (and ((module-ref approval 'allow?) d) #t))
+
+;; the keyword forms are syntax in this file, so the helper builds the pairs directly rather
+;; than calling the macros by a name a parameter would shadow
+(define (an-approval-request op text)
+  ((module-ref approval 'approval-request)
+   (list 'operation op) (list 'consequence text)))
+
+;; contract §Presets: `strict` — "A rule catalogue may refuse or escalate; it may not permit."
+;; The restriction belongs to the preset, not the source: the chain enforces it.
+(check-that "strict: a rules source that permits is held to deny or ask by the preset's restriction"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'run-command) (list 'answer 'allow)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run rm -rf /"))
+             (outcome ((module-ref approval 'approval-chain) request (list src) '(deny ask))))
+        ;; the source answered allow, which the restriction forbids, so the chain abstains
+        (asked? (car outcome)))
+      #f))
+
+;; contract §Presets: `smart-rules` — "The rule catalogue decides alone."
+(check-that "smart-rules: a rule that denies refuses the operation"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'run-command)
+                         (list 'consequence-has "rm -rf") (list 'answer 'deny)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run rm -rf /"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (refused? (car outcome)))
+      #f))
+
+;; contract §A decision is a chain: a source that has no rule for the request abstains rather
+;; than allowing.
+(check-that "a rule catalogue with no rule for the operation abstains, and does not allow"
+  (if (sources-ready?)
+      (let* ((rule (list 'rule (list 'operation 'write-file) (list 'answer 'deny)))
+             (src ((module-ref approval-sources 'rules-source) (list rule)))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (asked? (car outcome)))
+      #f))
+
+;; contract §A decision is a chain: "The harness owns the options and re-checks every answer's
+;; shape. A model cannot invent a decision the harness did not offer."
+(check-that "llm: a model that answers outside the three abstains rather than permitting"
+  (if (sources-ready?)
+      (let* ((src ((module-ref approval-sources 'llm-source) (lambda (prompt) "maybe")))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (asked? (car outcome)))
+      #f))
+
+(check-that "llm: a model that answers one of the three decides"
+  (if (sources-ready?)
+      (let* ((src ((module-ref approval-sources 'llm-source) (lambda (prompt) "deny")))
+             (request (an-approval-request 'run-command "run ls"))
+             (outcome ((module-ref approval 'approval-chain) request (list src))))
+        (refused? (car outcome)))
+      #f))
+
+;; contract §Presets: `smart-jev` — "A bounded decision model decides alone." The bounds are
+;; the deployment's: a judgement between them abstains rather than deciding.
+(check-that "jev: a judgement between the bounds abstains, and one at the ceiling allows"
+  (if (sources-ready?)
+      (let* ((request (an-approval-request 'run-command "run ls"))
+             (mid ((module-ref approval-sources 'jev-source) (lambda (r) 0.5)
+                   #:ceiling 0.8 #:floor 0.2))
+             (high ((module-ref approval-sources 'jev-source) (lambda (r) 0.9)
+                    #:ceiling 0.8 #:floor 0.2))
+             (chain (module-ref approval 'approval-chain)))
+        (and (asked? (car (chain request (list mid))))
+             (permitted? (car (chain request (list high))))))
+      #f))
+
+;; contract §A decision is a chain: a judgement outside [0,1] is not a judgement.
+(check-that "jev: a judgement outside [0,1] abstains rather than allowing"
+  (if (sources-ready?)
+      (let* ((request (an-approval-request 'run-command "run ls"))
+             (wild ((module-ref approval-sources 'jev-source) (lambda (r) 42.0)))
+             (outcome ((module-ref approval 'approval-chain) request (list wild))))
+        (asked? (car outcome)))
+      #f))
 
 (format #t "~%passed: ~a  failed: ~a~%" passed failed)
 (exit (if (zero? failed) 0 1))

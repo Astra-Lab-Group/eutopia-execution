@@ -21,12 +21,15 @@
 /6/6:  # Permission › The policy it reads
   en: 449f47a97fcbaeee
   zh: e0d0b80cbb6b4647
-/7/7:  # Permission › Where a decision is asked
+/7/7:  # Permission › A decision is read off the resolution
+  en: c21559751e563b2c
+  zh: a55eb233c708dfa5
+/8/8:  # Permission › Where a decision is asked
   en: d59a51ead8405a15
   zh: 1dcb272fc66e39d5
-/8/8:  # Permission › Defaults
+/9/9:  # Permission › Defaults
   en: 39be3fe8cad8fe85
   zh: ef44b611918cb11e
-/9/9:  # Permission › What this component guarantees
+/10/10:  # Permission › What this component guarantees
   en: abb6e4ddf758694d
   zh: 1d17dc902fcc2319

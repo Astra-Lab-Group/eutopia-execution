@@ -28,7 +28,7 @@
   #:use-module (rnrs bytevectors)
   #:use-module (eutopia session)
   #:export (
-            component-provides component-version
+            component-provides component-version component-config
             sandbox-effect-body sandbox-service
             sandbox-policy-resolve
             sandbox-policy-mode-of
@@ -456,6 +456,12 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-sandbox))
+(define (component-config)
+  "What this component's configuration fields are (configuration.md §What a field accepts)."
+  `((mode       ((type select) (choices ,@(map (lambda (m) (if (symbol? m) (symbol->string m) m))
+                                               *modes*))))
+    (network    ((type select) (choices ("none" "host"))))
+    (workspace  ((type text)))))
 (define (component-version) "0.2.0")
 
 (define (config-field config key)

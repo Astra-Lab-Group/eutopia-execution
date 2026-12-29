@@ -43,6 +43,7 @@ and the agent so created has its own session and its own record. A job has neith
 | `(jobs-query job-id)` | The job's state and, once finished, its result |
 | `(jobs-cancel job-id)` | Asks the work to stop; no-op on a finished job |
 | `(jobs-collect job-id)` | Blocks until the job finishes; returns its result |
+| `(jobs-list session)` | The jobs that session owns, newest first |
 
 **Querying is not waiting.** `jobs-query` answers with the state as it stands now, so a caller
 that polls may report progress; `jobs-collect` is the one that blocks.
@@ -54,6 +55,39 @@ ignores the request keeps running, and `jobs-cancel` does not pretend otherwise.
 **Collecting a finished job is idempotent.** A second collect returns the same result rather
 than an error, because a caller that collected in one branch and again during cleanup is
 describing one event twice.
+
+## Listing: a job has an owner, and the owner is a session
+
+**A job is submitted by a session, and that session is what a surface lists it under.**
+
+```scheme
+(jobs-submit (work (lambda (report) (do-something report)))
+             (label "index the repository")
+             (session "s-42"))
+;; => job-id
+```
+
+**`session` is optional, and it is a label on the registry, not an entry in the record.** A job
+still has no session record and writes nothing to one — that has not changed (see §What this
+component does not do). The owner says which session the job is listed under, the way `owner`
+does in a registry of processes; it is not a claim that the session recorded the work.
+
+**`jobs-list` answers the jobs one session owns, newest first.** It is a roster, not a query:
+`jobs-query` needs an identity the caller already holds, and a surface that wants to show
+what is running does not hold one.
+
+**A job with no owner is listed by nobody.** A session's list is what that session owns, and
+an unowned job is not owned by it. There is no "all jobs" listing and no cross-session
+roster: a job's owner is the only way it reaches a surface, and a caller that starts work
+without naming a session has kept the identity for itself. The alternative — showing
+unowned jobs to every session — would put work nobody asked that session about into its
+list, and a list that shows what a session did not start cannot be trusted to show what it
+did.
+
+**A job that has finished stays in the list while its record is held.** `jobs-list` reports
+what the registry holds, including finished jobs whose result has not been collected; a
+surface that shows only running work filters by `state` itself. The list carries the same
+fields `jobs-query` answers, so a surface does not join a second roster.
 
 ## What a finished job reports
 

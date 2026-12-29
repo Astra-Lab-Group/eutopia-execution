@@ -11,7 +11,7 @@
   #:use-module (eutopia cordis)
   #:use-module (ice-9 threads)
   #:export (component-provides component-version jobs-service jobs-effect-body
-            jobs-submit jobs-query jobs-cancel jobs-collect
+            jobs-submit jobs-query jobs-cancel jobs-collect jobs-list
             job-cancelled? job-failed?
             job-state
             jobs-unload))
@@ -22,15 +22,20 @@
 
 ;; jobs.md: a job's state is one of running, finished; a finished job's outcome is one of
 ;; returned, raised, cancelled. Cancelled is not failed.
+;;
+;; `owner` is the session the job is listed under — a label on the registry, not an entry in
+;; the record (jobs.md §Listing). It is #f for a job submitted without one, and such a job is
+;; listed by nobody.
 (define-record-type <job>
-  (make-job id label state outcome thread cancel-flag)
+  (make-job id label state outcome thread cancel-flag owner)
   job?
   (id          job-id)
   (label       job-label)
   (state       job-state      set-job-state!)
   (outcome     job-outcome    set-job-outcome!)
   (thread      job-thread     set-job-thread!)
-  (cancel-flag job-cancel-flag set-job-cancel-flag!))
+  (cancel-flag job-cancel-flag set-job-cancel-flag!)
+  (owner       job-owner))
 
 (define-record-type <outcome>
   (make-outcome kind value)
@@ -85,16 +90,46 @@
     (when (and (job-cancel-flag job) (eq? (outcome-kind outcome) 'returned))
       (set-job-outcome! job (make-outcome 'cancelled (outcome-value outcome))))))
 
-(define (jobs-submit work label)
-  "Start WORK, which receives a report procedure. Returns the job's identity."
-  (let* ((id (with-registry (lambda ()
+(define (jobs-submit work label . rest)
+  "Start WORK, which receives a report procedure. Returns the job's identity.
+
+   An optional REST names the session the job is listed under (jobs.md §Listing): the job is
+   still not recorded in that session, but `jobs-list` answers it under that session. A job
+   submitted without one has no owner and is listed by nobody."
+  (let* ((owner (and (pair? rest) (car rest)))
+         (id (with-registry (lambda ()
                               (set! next-id (+ next-id 1))
                               next-id)))
-         (job (make-job id label 'running #f #f #f)))
+         (job (make-job id label 'running #f #f #f owner)))
     (with-registry (lambda () (set! jobs (cons job jobs))))
     (let ((thread (call-with-new-thread (lambda () (run-job job work)))))
       (set-job-thread! job thread)
       id)))
+
+(define (job-projection job)
+  "One job as a consumer reads it: its identity, label, state, and — once finished — its
+   outcome kind. jobs.md §Listing: the list carries the same fields `jobs-query` answers."
+  (let ((o (job-outcome job)))
+    (append
+     (list (cons 'id (job-id job))
+           (cons 'label (job-label job))
+           (cons 'state (job-state job)))
+     (if (and o (eq? (job-state job) 'finished))
+         (list (cons 'outcome (outcome-kind o)))
+         '()))))
+
+(define (jobs-list session)
+  "The jobs SESSION owns, newest first (jobs.md §Listing).
+
+   A job with no owner is listed by nobody: the answer is what this session owns, and an
+   unowned job is not owned by it. A session that started nothing answers the empty list
+   rather than a null."
+  (if (not session)
+      '()
+      (with-registry
+       (lambda ()
+         (map job-projection
+              (filter (lambda (j) (equal? (job-owner j) session)) jobs))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Query, cancel, collect
@@ -144,7 +179,7 @@
 ;; ---------------------------------------------------------------------------
 
 (define (component-provides) '(eutopia-jobs))
-(define (component-version) "0.1.0")
+(define (component-version) "0.2.0")
 
 (define (jobs-service)
   "What a consumer of this component may call."
@@ -153,6 +188,7 @@
         (cons 'query jobs-query)
         (cons 'cancel jobs-cancel)
         (cons 'collect jobs-collect)
+        (cons 'list jobs-list)
         (cons 'cancelled? job-cancelled?)
         (cons 'failed? job-failed?)))
 
