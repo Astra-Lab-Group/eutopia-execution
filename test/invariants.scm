@@ -756,6 +756,61 @@
              (deny? (decide (list 'request other) (list 'grants g) (list 'session 's1)))))
       #f))
 
+;; approval.md §What an answer means: "A machine grant is recorded under the deployment's
+;; home and applies across sessions until it is revoked." The scope is the `scope` field of
+;; the component's config, and the file is `machine-approvals.scm` under that home.
+(check-that "a machine-scoped allow-always is recorded under the home and read back by a new load"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (service (module-ref approval 'approval-service))
+             (allow? (module-ref approval 'allow?))
+             (home (string-append (or (getenv "TMPDIR") "/tmp")
+                                  "/eutopia-approval-machine-"
+                                  (number->string (random 1000000))))
+             (r (request (operation 'run-command) (consequence "run it")))
+             (cfg (list (cons 'scope 'machine) (cons 'home home)))
+             (first (service cfg)))
+        (and (allow? ((assoc-ref first 'decide) (list 'request r) (list 'session 's1)
+                      (list 'answerer (lambda (req) 'allow-always))))
+             ;; the file exists under the home the config named
+             (file-exists? (string-append home "/machine-approvals.scm"))
+             ;; a fresh load (another process would see the same file) allows without asking
+             (allow? ((assoc-ref (service cfg) 'decide)
+                      (list 'request r) (list 'session 's2)))
+             ;; a session-scoped service does NOT see it: the scope decides where it lives
+             (not (allow? ((assoc-ref (service (list (cons 'scope 'session)
+                                                    (cons 'home home)))
+                                      'decide)
+                           (list 'request r) (list 'session 's1))))))
+      #f))
+
+;; approval.md §What an answer means: "A grant written to disk is written whole, and a
+;; revocation reaches the disk too." A grant removed from memory but left on disk comes back
+;; on the next load — so the revocation must be visible in the file itself.
+(check-that "revoking a machine grant reaches the file as well as memory"
+  (if (approval-ready?)
+      (let* ((request (module-ref approval 'approval-request))
+             (service (module-ref approval 'approval-service))
+             (allow? (module-ref approval 'allow?))
+             (home (string-append (or (getenv "TMPDIR") "/tmp")
+                                  "/eutopia-approval-revoke-"
+                                  (number->string (random 1000000))))
+             (file (string-append home "/machine-approvals.scm"))
+             (cfg (list (cons 'scope 'machine) (cons 'home home)))
+             (svc (service cfg))
+             (r (request (operation 'run-command) (consequence "run it"))))
+        (and (allow? ((assoc-ref svc 'decide) (list 'request r) (list 'session 's1)
+                      (list 'answerer (lambda (req) 'allow-always))))
+             ;; the grant reached the disk
+             (file-exists? file)
+             (begin ((assoc-ref svc 'revoke!) 's1 'run-command) #t)
+             ;; the next decide asks again (no answerer → denied)
+             (not (allow? ((assoc-ref svc 'decide) (list 'request r) (list 'session 's1))))
+             ;; and a fresh load agrees: the revocation was written, not just forgotten
+             (not (allow? ((assoc-ref (service cfg) 'decide)
+                           (list 'request r) (list 'session 's1))))))
+      #f))
+
 
 
 ;;; ===========================================================================
