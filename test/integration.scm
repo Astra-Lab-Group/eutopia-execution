@@ -42,7 +42,7 @@
 ;; inherits part of an environment and is then told no."
 (check-that "a refused operation starts nothing, and there is no process to clean up"
   (let* ((decision (permission-decide (operation 'run-command)
-                                      (subject "/usr/bin/true")))
+                                      (subject "true")))
          ;; No policy was supplied, so the decision is a refusal.
          (refused (not (allowed? decision))))
     (and refused
@@ -58,7 +58,7 @@
          (offered (sandbox-capabilities))
          (outcome (catch #t
                     (lambda ()
-                      (sandbox-start (program "/usr/bin/true")
+                      (sandbox-start (program "true")
                                      (arguments '())
                                      (working-directory root)
                                      (policy policy-value)))
@@ -71,7 +71,7 @@
 ;; The layer end to end: a permitted start under a policy that IS establishable produces a
 ;; process, and the process reports its exit status.
 (check-that "a start under an establishable policy runs, and reports how it ended"
-  (let* ((st (sandbox-start (program "/usr/bin/true")
+  (let* ((st (sandbox-start (program "true")
                             (arguments '())
                             (working-directory root)
                             (policy (workspace-policy))))
@@ -82,7 +82,7 @@
 ;; inside the sandbox, so the host's interfaces are absent from the child's view.
 (check-that "a confined process cannot see the host's network interfaces"
   (if (memq 'network (sandbox-capabilities))
-      (let* ((st (sandbox-start (program "/usr/bin/sh")
+      (let* ((st (sandbox-start (program "sh")
                                 (arguments '("-c" "cat /proc/net/dev | tail -n +3 | wc -l"))
                                 (working-directory root)
                                 (policy (workspace-policy))))
@@ -104,7 +104,7 @@
 ;; that reason before this path changed.
 (check-that "a confined process cannot write outside its workspace"
   (let* ((outside (string-append (getenv "HOME") "/eutopia-outside-write.txt"))
-         (st (sandbox-start (program "/usr/bin/sh")
+         (st (sandbox-start (program "sh")
                             (arguments (list "-c" (string-append "echo leaked > " outside)))
                             (working-directory root)
                             (policy (workspace-policy))))

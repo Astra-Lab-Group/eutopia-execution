@@ -3,18 +3,19 @@
 # Nothing here installs anything. The toolchain arrives from `guix shell -D -f guix.scm`,
 # which is the same set on a contributor's machine and inside the CI executor image.
 
-SHELL := /bin/bash
+SHELL := bash
 
-.PHONY: check docs contract pairing contracts invariants integration site clean
+.PHONY: check docs contract pairing contracts invariants integration site clean test
 
 # Everything a change must satisfy before it can land. `contract` runs the assertions
 # written from the contracts, which fail while a component is unimplemented: that is the
 # suite doing its job, not a broken build.
-check: docs contract
+check: docs test
 
 # The documents and their pairing. Green whenever the documents are consistent, which is
 # independent of whether any component is implemented.
 docs: pairing contracts
+test: contract
 
 # The contracts, as executable assertions. Every assertion names the document clause it
 # came from, so a failure points at a disagreement rather than at a test.

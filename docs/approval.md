@@ -58,6 +58,58 @@ deployment's configuration; a provider is a value of `config`.
 **The harness owns the options and re-checks every answer's shape.** A model cannot invent a
 decision the harness did not offer.
 
+### The three sources a preset names
+
+The presets name `rules`, `llm` and `jev`; each is a value the deployment builds and hands to
+`config` as a `(source name decide)` entry. A deployment that names a preset supplies the
+source that preset's chain names — the preset chooses which of them are in the chain and in
+what order, and the source is the value the deployment built.
+
+| Source | Built by | Answers |
+|:--|:--|:--|
+| `rules` | `rules-source` over a rule catalogue | the first rule that narrows to the request |
+| `llm` | `llm-source` over a completion procedure | the one of the three the model names |
+| `jev` | `jev-source` over a scoring procedure, with a ceiling and a floor | `allow` at or above the ceiling, `deny` at or below the floor, `ask` between |
+
+**A source abstains rather than guesses.** A catalogue with no rule for the operation, a model
+whose reply names none of the three, and a judgement outside `[0,1]` or between its bounds all
+answer `ask` — the next source, or the human, decides. Under `strict` the preset's restriction
+holds the rules source to `deny` or `ask`: a rule that permits does not permit there, because
+the restriction belongs to the preset and the chain enforces it.
+
+## Presets
+
+**A preset is a named configuration of the chain, not a second mechanism.** The chain runs
+exactly as described above; a preset names which sources are in it and in what order, so
+choosing a preset is choosing a chain rather than inventing a rule.
+
+| Preset | Chain | Answers |
+|:--|:--|:--|
+| `manual` | none — every request is answered by the answerer | An external agent or a person decides each one |
+| `strict` | `rules` (deny or ask only) | A rule catalogue may refuse or escalate; it may not permit |
+| `smart-rules` | `rules` | The rule catalogue decides alone |
+| `smart-llm` | `llm` | A model decides alone |
+| `smart-jev` | `jev` | A bounded decision model decides alone |
+| `yolo` | none — the harness allows | Nothing is asked; the operation proceeds |
+
+**The `smart` presets differ from one another by who is asked, not by how many are asked.**
+Each names a single source, so a caller who wants rules first and a model after them writes
+their own chain rather than picking a preset — the presets cover the common shapes, and the
+configuration covers the rest.
+
+**`yolo` permits without asking, and that is what it is for.** It is not a mode the harness
+recommends: it removes the check that exists to catch a mistake, and a deployment that
+enables it has said it does not want that check.
+
+**A preset does not change what a source may answer.** Under `strict` the rules source is
+restricted to refusing or escalating — it may not permit — and that restriction is part of the
+preset, not of the source. A source is a value; a preset is a named way of arranging values.
+
+**A preset is selected by configuration, not by a caller at request time.** Which preset a
+deployment runs is a property of the deployment; a request carries no mode of its own. The
+surface may show which preset is in force, and a caller who can change configuration may
+change it, but a request cannot override it.
+
 ## What an answer means
 
 | Answer | Effect |
@@ -106,6 +158,32 @@ is an operational fact; the second is a decision.
 **Approval is the last of these checks, not the first.** A request that the policy already
 refuses is refused without asking a human; asking someone to authorize what the rules forbid
 teaches them that the prompt is noise.
+
+## When an approval is asked for
+
+**An approval is asked for an operation with a consequence, after the policy has allowed
+it.** The order is fixed: `eutopia-permission` first (a proposal the policy refuses is
+refused without asking anybody), `eutopia-approval` second, then the start.
+
+**Which operations have a consequence is the deployment's declaration, not a constant of
+the tool.** A deployment states it (a config value of the approval component: an operation
+class, a list of them, or a category such as "any op that writes outside its declared
+paths"); a deployment that names none asks a human for nothing, and a tool is not the
+place that decides.
+
+**What the deployment leaves unnamed has no human in it.** A tool that asks on its own
+initiative is an approval prompt somebody did not configure, and a prompt nobody
+configured is the one that teaches people to press "allow" without reading. The tool calls
+the approval service and the service answers whether the deployment asked for a human; the
+tool does not pick the operation class to ask about by itself.
+
+**Widening is one such operation.** A widening that the instance says requires a human is
+an approval request whose consequence names what will be widened
+(`confinement.md` §Widening).
+
+**A grant is per operation class and per session unless the deployment says otherwise**
+(a machine grant is recorded under the deployment's home). The same status, the same
+options, and the same fail-closed rule apply to every request: no answerer means refused.
 
 ## Cancellation
 

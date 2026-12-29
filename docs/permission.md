@@ -67,6 +67,34 @@ enforcement read that answer.
 
 **One policy is read by both the decision and the enforcement.**
 
+## A decision is read off the resolution
+
+**A resolution has fields; a decision reads the one the operation is about.** The operation
+names what the agent is about to do, the subject what it would do it to; the session and the
+workspace pick the resolution (`confinement.md` §What a resolution contains).
+
+| Operation | Subject | Field read | Refused when |
+|:--|:--|:--|:--|
+| `write-file`, `edit-file`, `patch-file` | a path | `filesystem`: the `writable` list | no `writable` entry contains the path |
+| `read-file` | a path | `filesystem`: `root` and the `read-only` list | no entry contains the path |
+| `run-command` | a program | `process`: `isolated` | the resolution does not confine the process |
+| `connect` | a host | `network` | the network is `none` |
+
+**Membership is one rule, and it is confinement's.** "Beneath a root" is `confinement.md`
+§Membership — the canonical path beneath the canonical root — and permission asks it rather
+than deriving a second answer.
+
+**The rule a refusal names is the field it read.** `(refused (rule workspace-write) (subject
+"/etc/passwd"))` names the mode whose `writable` list did not cover the path. There is no
+rule table of this component's own, to keep in step with the resolution by hand.
+
+**A decision is the resolution, read; it is not a second resolution.** A component that held
+its own rules would be a second boundary, and the two would disagree exactly when it
+mattered.
+
+**An operation no field covers is refused** (`not-covered`): permission allows what the
+policy names, and a proposal the resolution says nothing about is not one of them.
+
 ## Where a decision is asked
 
 | Caller | Question |

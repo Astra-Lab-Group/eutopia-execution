@@ -13,17 +13,20 @@
   en: 146f9f3008e45118
   zh: df843aec091c5e81
 /4/4:  # Jobs › The four operations
-  en: 8b68a365b307bdeb
-  zh: 4390c5779cf346e6
-/5/5:  # Jobs › What a finished job reports
+  en: 3bd1eff829541a5b
+  zh: cb29af3d69a7cfb5
+/5/5:  # Jobs › Listing: a job has an owner, and the owner is a session
+  en: 96b0143b7cea8338
+  zh: ed91f5aba6d24ae9
+/6/6:  # Jobs › What a finished job reports
   en: 20d0b36a56549b08
   zh: 0c6b1c9b37f196e1
-/6/6:  # Jobs › The result is held until it is collected
+/7/7:  # Jobs › The result is held until it is collected
   en: e8cd4507ab93b5bd
   zh: f49ee30233c5b41c
-/7/7:  # Jobs › What this component does not do
+/8/8:  # Jobs › What this component does not do
   en: aadbcb078e35753b
   zh: ce510b86381d81c3
-/8/8:  # Jobs › What this component guarantees
+/9/9:  # Jobs › What this component guarantees
   en: 25a62d2cd51927fe
   zh: 42f20bea170bdaba
